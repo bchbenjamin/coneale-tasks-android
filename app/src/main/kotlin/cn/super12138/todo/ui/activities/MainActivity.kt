@@ -1,6 +1,9 @@
 package cn.super12138.todo.ui.activities
 
 import android.os.Bundle
+import android.content.Intent
+import cn.super12138.todo.cloud.WorkspaceActivity
+import cn.super12138.todo.R
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.Crossfade
@@ -91,6 +94,12 @@ class MainActivity : ComponentActivity() {
                     NavigationSuiteScaffold(
                         state = navigationScaffoldState,
                         navigationSuiteItems = {
+                            item(
+                                icon = { Icon(painterResource(R.drawable.ic_dns), contentDescription = null) },
+                                label = { Text("Coneale") },
+                                selected = false,
+                                onClick = { startActivity(Intent(this@MainActivity, WorkspaceActivity::class.java)) }
+                            )
                             VerveDoDestinations.entries.forEach { destination ->
                                 val selected = destination.route == topBackStack.topLevelKey
                                 item(
