@@ -38,6 +38,9 @@ class WorkspaceActivity : ComponentActivity() {
         var connection by remember { mutableStateOf(DeviceConnection.read(this)) }
         var server by remember { mutableStateOf("") }
         var token by remember { mutableStateOf("") }
+        var pairing by remember { mutableStateOf("") }
+        var manualPairing by remember { mutableStateOf(false) }
+        var settingsOpen by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
         var tasks by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -50,6 +53,13 @@ class WorkspaceActivity : ComponentActivity() {
         var editing by remember { mutableStateOf<JSONObject?>(null) }
         var editOpen by remember { mutableStateOf(false) }
         val client = connection?.let { WorkspaceClient(it) }
+        fun labelsFor(data: JSONObject): List<String> {
+            val legacy = lists.firstOrNull { it.optString("id") == data.optString("listId") && it.optString("id") != "general" }?.optString("name")
+            val a = data.optJSONArray("labels") ?: JSONArray()
+            return ((0 until a.length()).map { a.optString(it) } + listOfNotNull(legacy)).filter { it.isNotBlank() }.distinct()
+        }
+        val labelsAvailable = (lists.filter { it.optString("id") != "general" }.map { it.optString("name") } +
+            tasks.flatMap { labelsFor(details.optJSONObject(it.taskId()) ?: JSONObject()) }).distinct().sorted()
         suspend fun refresh(c: WorkspaceClient) {
             val nextTasks = c.tasks(); val nextLists = c.lists(); val nextDetails = c.details()
             tasks = nextTasks; lists = nextLists; details = nextDetails; reminders = c.reminders()
@@ -85,48 +95,59 @@ class WorkspaceActivity : ComponentActivity() {
                     Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Connect to your own Coneale workspace. Create an Android device key in the web dashboard's Settings.")
-                    OutlinedTextField(server, { server = it }, label = { Text("HTTPS server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(token, { token = it }, label = { Text("Device key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text("Pair once with your workspace. AI provider settings, imported messages and tasks stay on the server.")
+                    Text("In the web workspace, open Settings → Connected AI assistants → Android devices, then copy the pairing configuration.")
+                    OutlinedTextField(pairing, { pairing = it.take(4096) }, label = { Text("Pairing configuration") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    TextButton(onClick = { manualPairing = !manualPairing }) { Text(if (manualPairing) "Hide manual connection" else "Enter server and device key manually") }
+                    // Preserve the older pairing method for existing workspaces and self-hosted deployments.
+                    if (manualPairing) {
+                        OutlinedTextField(server, { server = it }, label = { Text("HTTPS server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(token, { token = it }, label = { Text("Device key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
                     Button(enabled = !busy, onClick = { run {
-                        val conn = Connection.parse(server, token)
+                        val conn = if (pairing.isNotBlank()) Connection.fromPairing(pairing) else Connection.parse(server, token)
                         refresh(WorkspaceClient(conn)); DeviceConnection.save(this@WorkspaceActivity, conn)
-                        token = ""; connection = conn
+                        token = ""; pairing = ""; connection = conn
                     } }) { Text("Connect") }
                 }
             } else if (client != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !busy, onClick = { editing = null; editOpen = true }) { Text("Add task") }
                     OutlinedButton(enabled = !busy, onClick = { run { refresh(client) } }) { Text("Refresh") }
-                    TextButton(enabled = !busy, onClick = {
-                        DeviceConnection.clear(this@WorkspaceActivity); WorkspaceReminders.cancel(this@WorkspaceActivity)
-                        tasks = emptyList(); lists = emptyList(); details = JSONObject(); reminders = emptyList()
-                        connection = null; error = ""; listId = ""; status = "PENDING"
-                    }) { Text("Disconnect") }
+                    TextButton(onClick = { settingsOpen = true }) { Text("Settings") }
                 }
-                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    OutlinedButton(onClick = { notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Enable reminders") }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(newList, { newList = it.take(80) }, label = { Text("New list") }, singleLine = true, modifier = Modifier.weight(1f))
-                    Button(enabled = !busy && newList.isNotBlank(), onClick = { run {
-                        val l = JSONObject(client.request("/api/organization/lists", "POST", JSONObject().put("name", newList.trim())))
-                        newList = ""; listId = l.getString("id"); refresh(client)
-                    } }) { Text("Create") }
-                }
+                if (settingsOpen) AlertDialog(onDismissRequest = { settingsOpen = false },
+                    title = { Text("Workspace settings") },
+                    text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Connected to " + connection?.server, style = MaterialTheme.typography.bodySmall)
+                        Text("AI provider and synchronization settings are managed by your existing web workspace.")
+                        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            OutlinedButton(onClick = { notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Enable reminders") }
+                        }
+                        OutlinedTextField(newList, { newList = it.take(60) }, label = { Text("New label") }, singleLine = true)
+                        Button(enabled = !busy && newList.isNotBlank(), onClick = { run {
+                            client.request("/api/organization/lists", "POST", JSONObject().put("name", newList.trim()))
+                            newList = ""; refresh(client)
+                        } }) { Text("Add label") }
+                        TextButton(enabled = !busy, onClick = {
+                            DeviceConnection.clear(this@WorkspaceActivity); WorkspaceReminders.cancel(this@WorkspaceActivity)
+                            tasks = emptyList(); lists = emptyList(); details = JSONObject(); reminders = emptyList()
+                            connection = null; error = ""; listId = ""; status = "PENDING"; settingsOpen = false
+                        }) { Text("Disconnect device") }
+                    } }, confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } })
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(listId.isEmpty(), { listId = "" }, label = { Text("All lists") })
+                        FilterChip(listId.isEmpty(), { listId = "" }, label = { Text("All labels") })
                         FilterChip(status == "PENDING", { status = "PENDING" }, label = { Text("Pending") })
                         FilterChip(status == "VERIFY", { status = "VERIFY" }, label = { Text("Review") })
                     } }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(status == "COMPLETED", { status = "COMPLETED" }, label = { Text("Completed") })
+                        FilterChip(status == "COMPLETED", { status = "COMPLETED"; listId = "" }, label = { Text("Completed") })
                         TextButton(onClick = { listId = ""; status = "PENDING" }) { Text("Reset") }
                     } }
-                    items(lists, key = { "list:" + it.getString("id") }) { l ->
-                        FilterChip(listId == l.getString("id"), { listId = l.getString("id") }, label = { Text(l.getString("name")) })
-                    }
+                    item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        labelsAvailable.forEach { label -> FilterChip(listId == label, { listId = if (listId == label) "" else label }, label = { Text(label) }) }
+                    } }
                     items(reminders, key = { "reminder:" + it.getString("id") }) { r ->
                         ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
                             Text("Reminder · " + r.getString("title"), style = MaterialTheme.typography.titleMedium)
@@ -135,19 +156,23 @@ class WorkspaceActivity : ComponentActivity() {
                             } }) { Text("Dismiss") }
                         } }
                     }
-                    items(tasks.filter { t -> t.getString("status") == status && (listId.isEmpty() || (details.optJSONObject(t.taskId())?.optString("listId", "general") ?: "general") == listId) }, key = { it.taskId() }) { t ->
+                    items(tasks.filter { t -> t.getString("status") == status && (listId.isEmpty() || labelsFor(details.optJSONObject(t.taskId()) ?: JSONObject()).contains(listId)) }, key = { it.taskId() }) { t ->
                         val d = details.optJSONObject(t.taskId()) ?: JSONObject()
                         ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(t.getString("title"), style = MaterialTheme.typography.titleMedium)
-                            Text(t.getString("priority") + " · " + (t.stringOrNull("deadline") ?: "No deadline"))
+                            Text(listOfNotNull(t.getString("priority").takeIf { it != "NORMAL" }, t.stringOrNull("deadline")?.let { "Due " + it }).joinToString(" · "))
+                            d.optString("description").takeIf { it.isNotBlank() }?.let { Text(it.substringBefore("\n\nSource: ").take(240), style = MaterialTheme.typography.bodySmall) }
                             if (d.has("repeat") && !d.isNull("repeat")) Text("Repeats")
-                            d.optJSONArray("labels")?.let { a -> if (a.length() > 0) Text((0 until a.length()).joinToString(" · ") { a.getString(it) }) }
+                            if (labelsFor(d).isNotEmpty()) Text(labelsFor(d).joinToString(" · "))
                             d.optJSONArray("subtasks")?.objects()?.let { steps -> if (steps.isNotEmpty()) Text("${steps.count { it.optBoolean("done") }}/${steps.size} steps") }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TextButton(onClick = { editing = t; editOpen = true }) { Text("Details") }
                                 if (status != "COMPLETED") Button(enabled = !busy, onClick = { run {
                                     client.request("/api/tasks/" + t.taskId() + "/transition", "POST", JSONObject().put("from", status).put("to", if (status == "PENDING") "VERIFY" else "COMPLETED")); refresh(client)
-                                } }) { Text(if (status == "PENDING") "Review" else "Confirm done") }
+                                } }) { Text(if (status == "PENDING") "Review" else "Accept") }
+                                if (status == "VERIFY") TextButton(enabled = !busy, onClick = { run {
+                                    client.request("/api/tasks/" + t.taskId() + "/transition", "POST", JSONObject().put("from", "VERIFY").put("to", "PENDING")); refresh(client)
+                                } }) { Text("Reject") }
                             }
                         } }
                     }
@@ -170,8 +195,11 @@ class WorkspaceActivity : ComponentActivity() {
         var title by remember(task) { mutableStateOf(task?.optString("title") ?: "") }
         var deadline by remember(task) { mutableStateOf(task?.stringOrNull("deadline") ?: "") }
         var priority by remember(task) { mutableStateOf(task?.optString("priority") ?: "NORMAL") }
-        var list by remember(task) { mutableStateOf(data?.optString("listId", "general") ?: selectedList.ifEmpty { "general" }) }
-        var labels by remember(task) { mutableStateOf(data?.optJSONArray("labels")?.let { a -> (0 until a.length()).joinToString(", ") { a.getString(it) } } ?: "") }
+        var labels by remember(task) { mutableStateOf(run {
+            val a = data?.optJSONArray("labels") ?: JSONArray()
+            val legacy = lists.firstOrNull { it.optString("id") == data?.optString("listId") && it.optString("id") != "general" }?.optString("name")
+            ((0 until a.length()).map { a.optString(it) } + listOfNotNull(legacy, selectedList.takeIf { task == null && it.isNotBlank() })).filter { it.isNotBlank() }.distinct().joinToString(", ")
+        }) }
         var description by remember(task) { mutableStateOf(data?.optString("description") ?: "") }
         var notes by remember(task) { mutableStateOf(data?.optString("notes") ?: "") }
         var repeat by remember(task) { mutableStateOf(data?.optJSONObject("repeat")?.optString("unit") ?: "") }
@@ -188,8 +216,6 @@ class WorkspaceActivity : ComponentActivity() {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("LOW", "NORMAL", "HIGH").forEach { p -> FilterChip(priority == p, { priority = p }, label = { Text(p.lowercase()) }) }
                 }
-                Text("List")
-                lists.forEach { l -> FilterChip(list == l.getString("id"), { list = l.getString("id") }, label = { Text(l.getString("name")) }) }
                 OutlinedTextField(labels, { labels = it.take(1800) }, label = { Text("Labels, comma separated") })
                 OutlinedTextField(description, { description = it.take(20000) }, label = { Text("Description") })
                 OutlinedTextField(notes, { notes = it.take(20000) }, label = { Text("Notes") })
@@ -221,7 +247,7 @@ class WorkspaceActivity : ComponentActivity() {
                     val labelList = labels.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                     require(labelList.size <= 30 && labelList.all { it.length <= 60 }) { "Use up to 30 labels, each at most 60 characters" }
                     val at = if (reminder.isBlank()) null else LocalDateTime.parse(reminder).atZone(ZoneId.systemDefault()).toInstant().toString()
-                    val d = JSONObject().put("listId", list).put("description", description).put("notes", notes)
+                    val d = JSONObject().put("listId", "general").put("description", description).put("notes", notes)
                         .put("labels", JSONArray(labelList)).put("subtasks", JSONArray(steps.map { JSONObject().put("title", it.first).put("done", it.second) }))
                         .put("repeat", if (repeat.isEmpty()) JSONObject.NULL else JSONObject().put("unit", repeat).put("interval", n))
                         .put("reminderAt", at ?: JSONObject.NULL).put("zone", ZoneId.systemDefault().id)

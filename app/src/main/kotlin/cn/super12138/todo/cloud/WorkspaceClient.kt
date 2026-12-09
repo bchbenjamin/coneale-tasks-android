@@ -18,6 +18,11 @@ import javax.crypto.spec.GCMParameterSpec
 
 internal data class Connection(val server: String, val token: String) {
     companion object {
+        fun fromPairing(value: String): Connection {
+            val bundle = JSONObject(value.trim())
+            require(bundle.optInt("version") == 1) { "Unsupported pairing configuration." }
+            return parse(bundle.getString("server"), bundle.getString("token"))
+        }
         fun parse(server: String, token: String): Connection {
             val u = URI(server.trim().trimEnd('/'))
             require(u.scheme == "https" && !u.host.isNullOrBlank() && u.userInfo == null &&

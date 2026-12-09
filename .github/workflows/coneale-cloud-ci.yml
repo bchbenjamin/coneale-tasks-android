@@ -1,7 +1,7 @@
 name: Coneale cloud workspace
 on:
   push:
-    branches: [feature/cloud-workspace]
+    branches: [main, feature/cloud-workspace]
   pull_request:
     branches: [main]
 permissions:
