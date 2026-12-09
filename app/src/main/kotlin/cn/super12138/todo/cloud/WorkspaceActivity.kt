@@ -1,6 +1,10 @@
 package cn.super12138.todo.cloud
 
 import android.Manifest
+import android.app.AlarmManager
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.provider.Settings
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -48,6 +52,8 @@ class WorkspaceActivity : ComponentActivity() {
         var settingsOpen by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
+        var syncMessage by remember { mutableStateOf("") }
+        var priorityFilter by remember { mutableStateOf("All") }
         var tasks by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
         var lists by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
         var details by remember { mutableStateOf(JSONObject()) }
@@ -75,6 +81,7 @@ class WorkspaceActivity : ComponentActivity() {
         suspend fun refresh(c: WorkspaceClient) {
             val nextTasks = c.tasks(); val nextLists = c.lists(); val nextDetails = c.details()
             tasks = nextTasks; lists = nextLists; details = nextDetails; reminders = c.reminders()
+            runCatching { WorkspaceReminders.plan(this@WorkspaceActivity, c) }
         }
         fun run(block: suspend () -> Unit) {
             if (busy) return
@@ -104,6 +111,7 @@ class WorkspaceActivity : ComponentActivity() {
             }
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (syncMessage.isNotBlank()) Text(syncMessage, style = MaterialTheme.typography.bodySmall)
             if (connection == null) {
                 Column(
                     Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()),
@@ -130,6 +138,11 @@ class WorkspaceActivity : ComponentActivity() {
                     OutlinedButton(enabled = !busy, onClick = { run { refresh(client) } }) { Text("Refresh") }
                     TextButton(onClick = { settingsOpen = true }) { Text("Settings") }
                 }
+                OutlinedButton(enabled = !busy, onClick = { run {
+                    syncMessage = "Synchronizing messages…"
+                    try { client.sync(); refresh(client); syncMessage = "Message synchronization finished. Automatic extraction uses your saved server settings." }
+                    catch (e: Exception) { syncMessage = ""; throw e }
+                } }) { Text("Sync messages now") }
                 if (settingsOpen) AlertDialog(onDismissRequest = { settingsOpen = false },
                     title = { Text("Workspace settings") },
                     text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -140,6 +153,10 @@ class WorkspaceActivity : ComponentActivity() {
                         }) { Text("Open workspace settings") }
                         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             OutlinedButton(onClick = { notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Enable reminders") }
+                        }
+                        if (Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
+                            OutlinedButton(onClick = { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + packageName))) }) { Text("Allow precise reminders") }
+                            Text("Without this permission Android may delay reminders.", style = MaterialTheme.typography.bodySmall)
                         }
                         OutlinedTextField(newList, { newList = it.take(60) }, label = { Text("New label") }, singleLine = true)
                         Button(enabled = !busy && newList.isNotBlank(), onClick = { run {
@@ -159,6 +176,9 @@ class WorkspaceActivity : ComponentActivity() {
                             connection = null; error = ""; listId = ""; status = "PENDING"; settingsOpen = false
                         }) { Text("Disconnect device") }
                     } }, confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("All", "LOW", "NORMAL", "HIGH").forEach { p -> FilterChip(priorityFilter == p, { priorityFilter = p }, label = { Text(if (p == "All") "All priorities" else p.lowercase()) }) }
+                }
                 OutlinedTextField(search, { search = it }, label = { Text("Search tasks") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (labelAction.isNotEmpty()) AlertDialog(onDismissRequest = { if (!busy) labelAction = "" },
                     title = { Text(if (labelAction == "rename") "Rename label" else "Remove label?") },
@@ -211,13 +231,17 @@ class WorkspaceActivity : ComponentActivity() {
                             } }) { Text("Dismiss") }
                         } }
                     }
-                    items(tasks.filter { t -> t.getString("status") == status && (listId.isEmpty() || labelsFor(details.optJSONObject(t.taskId()) ?: JSONObject()).contains(listId)) && t.getString("title").contains(search, ignoreCase = true) && (viewFilter != "My Day" || t.stringOrNull("deadline") == LocalDate.now().toString()) && (viewFilter != "Important" || t.optString("priority") == "HIGH") && (viewFilter != "Planned" || t.stringOrNull("deadline") != null) }, key = { it.taskId() }) { t ->
+                    items(tasks.filter { t -> t.getString("status") == status && (listId.isEmpty() || labelsFor(details.optJSONObject(t.taskId()) ?: JSONObject()).contains(listId)) && (priorityFilter == "All" || t.optString("priority") == priorityFilter) && t.getString("title").contains(search, ignoreCase = true) && (viewFilter != "My Day" || t.stringOrNull("deadline") == LocalDate.now().toString()) && (viewFilter != "Important" || t.optString("priority") == "HIGH") && (viewFilter != "Planned" || t.stringOrNull("deadline") != null) }, key = { it.taskId() }) { t ->
                         val d = details.optJSONObject(t.taskId()) ?: JSONObject()
                         ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(t.getString("title"), style = MaterialTheme.typography.titleMedium)
                             Text(listOfNotNull(t.getString("priority").takeIf { it != "NORMAL" }, t.stringOrNull("deadline")?.let { "Due " + it }).joinToString(" · "))
                             d.optString("description").takeIf { it.isNotBlank() }?.let { Text(it.substringBefore("\n\nSource: ").take(240), style = MaterialTheme.typography.bodySmall) }
-                            if (d.has("repeat") && !d.isNull("repeat")) Text("Repeats")
+                            if (d.has("repeat") && !d.isNull("repeat")) Text("Repeating task")
+                            d.stringOrNull("reminderAt")?.let { at ->
+                                val schedule = d.optJSONObject("reminderRepeat")
+                                Text("Reminder: " + runCatching { Instant.parse(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd MMM, HH:mm")) }.getOrDefault(at) + (schedule?.let { " · Every " + it.optInt("interval") + " " + it.optString("unit").lowercase() + "(s)" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                            }
                             if (labelsFor(d).isNotEmpty()) Text(labelsFor(d).joinToString(" · "))
                             d.optJSONArray("subtasks")?.objects()?.let { steps -> if (steps.isNotEmpty()) Text("${steps.count { it.optBoolean("done") }}/${steps.size} steps") }
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -262,6 +286,9 @@ class WorkspaceActivity : ComponentActivity() {
         var repeat by remember(task) { mutableStateOf(data?.optJSONObject("repeat")?.optString("unit") ?: "") }
         var interval by remember(task) { mutableStateOf(data?.optJSONObject("repeat")?.optInt("interval")?.toString() ?: "1") }
         var reminder by remember(task) { mutableStateOf(data?.stringOrNull("reminderAt")?.let { runCatching { Instant.parse(it).atZone(ZoneId.systemDefault()).toLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")) }.getOrDefault("") } ?: "") }
+        var reminderRepeat by remember(task) { mutableStateOf(data?.optJSONObject("reminderRepeat")?.optString("unit") ?: "") }
+        var reminderInterval by remember(task) { mutableStateOf(data?.optJSONObject("reminderRepeat")?.optInt("interval")?.toString() ?: "1") }
+        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
         var steps by remember(task) { mutableStateOf(data?.optJSONArray("subtasks")?.objects()?.map { it.getString("title") to it.optBoolean("done") } ?: emptyList()) }
         var step by remember { mutableStateOf("") }
         var validation by remember { mutableStateOf("") }
@@ -286,13 +313,31 @@ class WorkspaceActivity : ComponentActivity() {
                 }
                 OutlinedTextField(step, { step = it.take(500) }, label = { Text("New step") })
                 TextButton(enabled = step.isNotBlank() && steps.size < 100, onClick = { steps = steps + (step.trim() to false); step = "" }) { Text("Add step") }
-                Text("Repeat")
+                Text("Repeat task")
                 listOf("", "DAY", "WEEK", "MONTH", "YEAR").forEach { unit ->
                     FilterChip(repeat == unit, { repeat = unit }, label = { Text(unit.ifEmpty { "Never" }.lowercase()) })
                 }
                 if (repeat.isNotEmpty()) OutlinedTextField(interval, { interval = it }, label = { Text("Repeat interval") }, singleLine = true)
-                OutlinedTextField(reminder, { reminder = it }, label = { Text("Reminder (YYYY-MM-DDTHH:mm)") }, singleLine = true)
-                Text("Reminder time uses your device's time zone. Background delivery may be delayed by Android.", style = MaterialTheme.typography.bodySmall)
+                Text("Reminder schedule", style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick = {
+                    val initial = runCatching { LocalDateTime.parse(reminder) }.getOrDefault(LocalDateTime.now().plusHours(1))
+                    DatePickerDialog(this@WorkspaceActivity, { _, year, month, day ->
+                        TimePickerDialog(this@WorkspaceActivity, { _, hour, minute ->
+                            reminder = LocalDateTime.of(year, month + 1, day, hour, minute).format(formatter)
+                        }, initial.hour, initial.minute, android.text.format.DateFormat.is24HourFormat(this@WorkspaceActivity)).show()
+                    }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                }) { Text(if (reminder.isBlank()) "Choose date and time" else reminder.replace('T',' ')) }
+                if (reminder.isNotBlank()) {
+                    Text("Repeat reminder")
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("" to "Once", "DAY" to "Daily", "WEEK" to "Weekly", "MONTH" to "Monthly", "YEAR" to "Yearly").forEach { (unit, title) ->
+                            FilterChip(reminderRepeat == unit, { reminderRepeat = unit }, label = { Text(title) })
+                        }
+                    }
+                    if (reminderRepeat.isNotEmpty()) OutlinedTextField(reminderInterval, { reminderInterval = it }, label = { Text("Every " + reminderRepeat.lowercase() + "(s)") }, singleLine = true)
+                    TextButton(onClick = { reminder = ""; reminderRepeat = "" }) { Text("Remove reminder") }
+                }
+                Text("Reminders repeat until completion. Notification delivery depends on Android permissions and connectivity.", style = MaterialTheme.typography.bodySmall)
                 if (validation.isNotEmpty()) Text(validation, color = MaterialTheme.colorScheme.error)
             } },
             confirmButton = { Button(enabled = !busy, onClick = {
@@ -303,11 +348,13 @@ class WorkspaceActivity : ComponentActivity() {
                     require(repeat.isEmpty() || deadline.isNotBlank() && n != null && n in 1..365) { "Recurring tasks need a deadline and an interval from 1 to 365" }
                     val labelList = labels.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                     require(labelList.size <= 30 && labelList.all { it.length <= 60 }) { "Use up to 30 labels, each at most 60 characters" }
+                    val ri = reminderInterval.toIntOrNull()
+                    require(reminderRepeat.isEmpty() || reminder.isNotBlank() && ri != null && ri in 1..365) { "Reminder interval must be 1–365" }
                     val at = if (reminder.isBlank()) null else LocalDateTime.parse(reminder).atZone(ZoneId.systemDefault()).toInstant().toString()
                     val d = JSONObject().put("listId", "general").put("description", description).put("notes", notes)
                         .put("labels", JSONArray(labelList)).put("subtasks", JSONArray(steps.map { JSONObject().put("title", it.first).put("done", it.second) }))
                         .put("repeat", if (repeat.isEmpty()) JSONObject.NULL else JSONObject().put("unit", repeat).put("interval", n))
-                        .put("reminderAt", at ?: JSONObject.NULL).put("zone", ZoneId.systemDefault().id)
+                        .put("reminderAt", at ?: JSONObject.NULL).put("reminderRepeat", if (reminderRepeat.isEmpty() || at == null) JSONObject.NULL else JSONObject().put("unit", reminderRepeat).put("interval", ri)).put("zone", ZoneId.systemDefault().id)
                     validation = ""
                     onSave(JSONObject().put("title", title.trim()).put("deadline", if (deadline.isBlank()) JSONObject.NULL else deadline).put("priority", priority).put("details", d))
                 } catch (e: Exception) { validation = e.message ?: "Invalid details" }

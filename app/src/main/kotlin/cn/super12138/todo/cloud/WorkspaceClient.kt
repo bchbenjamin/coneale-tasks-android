@@ -66,7 +66,7 @@ internal class WorkspaceClient(private val connection: Connection) {
         require(path.startsWith("/api/") && !path.contains(".."))
         val c = URI(connection.server + path).toURL().openConnection() as HttpURLConnection
         try {
-            c.instanceFollowRedirects = false; c.connectTimeout = 10000; c.readTimeout = 20000
+            c.instanceFollowRedirects = false; c.connectTimeout = 10000; c.readTimeout = if (path == "/api/beeper/sync") 120000 else 20000
             c.requestMethod = method; c.setRequestProperty("Authorization", "Bearer " + connection.token)
             c.setRequestProperty("Accept", "application/json")
             if (body != null) {
@@ -97,6 +97,8 @@ internal class WorkspaceClient(private val connection: Connection) {
         }
         error("Workspace task limit exceeded")
     }
+    suspend fun sync() = request("/api/beeper/sync", "POST")
+    suspend fun upcoming() = JSONArray(request("/api/organization/reminders/upcoming")).objects()
     suspend fun reminders() = JSONArray(request("/api/organization/reminders")).objects()
 }
 internal fun JSONArray.objects() = List(length()) { getJSONObject(it) }

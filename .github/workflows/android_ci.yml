@@ -12,6 +12,9 @@ on:
     paths-ignore: [ "**.md", "LICENSE", ".gitignore", ".github/ISSUE_TEMPLATE/**", "art/**", "fastlane/**", "script/**" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -82,3 +85,17 @@ jobs:
         with:
           name: Mappings
           path: ${{ github.workspace }}/app/build/outputs/mapping/release
+
+      - name: Publish Coneale Tasks Android preview
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'bchbenjamin/coneale-tasks-android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=$(find app/build/outputs/apk/release -name '*.apk' -type f | head -1)
+          test -s "$apk"
+          cp "$apk" Coneale-Tasks-v0.1.0-preview.3.apk
+          sha256sum Coneale-Tasks-v0.1.0-preview.3.apk > SHA256SUMS
+          tag=v0.1.0-preview.3
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Coneale Tasks Android preview 3" --notes "Native task management, immediate completion, manual message sync, independent recurring reminders and updated launcher icon. Requires compatible server. Preview signing; device notification permissions and exact-alarm access may be required." Coneale-Tasks-v0.1.0-preview.3.apk SHA256SUMS
