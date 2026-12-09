@@ -43,8 +43,13 @@ jobs:
           fi
           export PATH="$sdk_bin:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
-          avdmanager create avd -n coneale-smoke -k 'system-images;android-35;google_apis;x86_64' <<< no
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/coneale-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n coneale-smoke -k 'system-images;android-35;google_apis;x86_64' <<< no
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+          test -s "$ANDROID_AVD_HOME/coneale-smoke.ini"
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd coneale-smoke -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
