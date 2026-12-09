@@ -36,8 +36,14 @@ jobs:
         run: |
           set -euo pipefail
           sudo chmod a+rw /dev/kvm
+          sdk_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          if [[ ! -x "$sdk_bin/sdkmanager" ]]; then
+            sdk_file=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print | sort -V | tail -1)
+            sdk_bin=$(dirname "${sdk_file:?Android SDK command-line tools are unavailable}")
+          fi
+          export PATH="$sdk_bin:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
-          echo no | avdmanager create avd -n coneale-smoke -k 'system-images;android-35;google_apis;x86_64'
+          avdmanager create avd -n coneale-smoke -k 'system-images;android-35;google_apis;x86_64' <<< no
           nohup "$ANDROID_HOME/emulator/emulator" -avd coneale-smoke -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 240 adb wait-for-device
           for attempt in {1..60}; do
