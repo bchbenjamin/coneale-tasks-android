@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -80,14 +81,19 @@ class WorkspaceActivity : ComponentActivity() {
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (connection == null) {
-                Text("Connect to your own Coneale workspace. Create an Android device key in the web dashboard's Settings.")
-                OutlinedTextField(server, { server = it }, label = { Text("HTTPS server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(token, { token = it }, label = { Text("Device key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                Button(enabled = !busy, onClick = { run {
-                    val conn = Connection.parse(server, token)
-                    refresh(WorkspaceClient(conn)); DeviceConnection.save(this@WorkspaceActivity, conn)
-                    token = ""; connection = conn
-                } }) { Text("Connect") }
+                Column(
+                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Connect to your own Coneale workspace. Create an Android device key in the web dashboard's Settings.")
+                    OutlinedTextField(server, { server = it }, label = { Text("HTTPS server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(token, { token = it }, label = { Text("Device key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(enabled = !busy, onClick = { run {
+                        val conn = Connection.parse(server, token)
+                        refresh(WorkspaceClient(conn)); DeviceConnection.save(this@WorkspaceActivity, conn)
+                        token = ""; connection = conn
+                    } }) { Text("Connect") }
+                }
             } else if (client != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !busy, onClick = { editing = null; editOpen = true }) { Text("Add task") }
@@ -109,7 +115,7 @@ class WorkspaceActivity : ComponentActivity() {
                     } }) { Text("Create") }
                 }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(listId.isEmpty(), { listId = "" }, label = { Text("All lists") })
                         FilterChip(status == "PENDING", { status = "PENDING" }, label = { Text("Pending") })
                         FilterChip(status == "VERIFY", { status = "VERIFY" }, label = { Text("Review") })
