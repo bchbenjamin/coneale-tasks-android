@@ -24,9 +24,9 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/coneale_tasks_mark"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@drawable/coneale_tasks_mark"
         android:supportsRtl="true"
         android:theme="@style/Theme.VerveDo.Starting"
         tools:targetApi="37">

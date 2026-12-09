@@ -1,6 +1,11 @@
 package cn.super12138.todo.cloud
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import cn.super12138.todo.R
 import android.os.Bundle
 import android.os.Build
 import android.content.pm.PackageManager
@@ -52,6 +57,13 @@ class WorkspaceActivity : ComponentActivity() {
         var newList by remember { mutableStateOf("") }
         var editing by remember { mutableStateOf<JSONObject?>(null) }
         var editOpen by remember { mutableStateOf(false) }
+        var search by remember { mutableStateOf("") }
+        var viewFilter by remember { mutableStateOf("All") }
+        var deleting by remember { mutableStateOf<JSONObject?>(null) }
+        var evidence by remember { mutableStateOf<List<JSONObject>?>(null) }
+        var labelAction by remember { mutableStateOf("") }
+        var labelTarget by remember { mutableStateOf("") }
+        var labelDraft by remember { mutableStateOf("") }
         val client = connection?.let { WorkspaceClient(it) }
         fun labelsFor(data: JSONObject): List<String> {
             val legacy = lists.firstOrNull { it.optString("id") == data.optString("listId") && it.optString("id") != "general" }?.optString("name")
@@ -85,6 +97,8 @@ class WorkspaceActivity : ComponentActivity() {
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.coneale_tasks_mark), contentDescription = null, modifier = Modifier.size(36.dp))
+                Spacer(Modifier.width(8.dp))
                 Text("Coneale Tasks", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = { finish() }) { Text("Back") }
             }
@@ -120,7 +134,10 @@ class WorkspaceActivity : ComponentActivity() {
                     title = { Text("Workspace settings") },
                     text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Connected to " + connection?.server, style = MaterialTheme.typography.bodySmall)
-                        Text("AI provider and synchronization settings are managed by your existing web workspace.")
+                        Text("Open the full web workspace for synchronization, AI provider, accounts, task memory, and updates. Your saved workspace URL is used automatically.")
+                        OutlinedButton(onClick = {
+                            connection?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it.server + "/#/settings"))) }
+                        }) { Text("Open workspace settings") }
                         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             OutlinedButton(onClick = { notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Enable reminders") }
                         }
@@ -129,21 +146,59 @@ class WorkspaceActivity : ComponentActivity() {
                             client.request("/api/organization/lists", "POST", JSONObject().put("name", newList.trim()))
                             newList = ""; refresh(client)
                         } }) { Text("Add label") }
+                        labelsAvailable.forEach { label ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(label, Modifier.weight(1f))
+                                TextButton(onClick = { labelTarget = label; labelDraft = label; labelAction = "rename"; settingsOpen = false }) { Text("Rename") }
+                                TextButton(onClick = { labelTarget = label; labelAction = "remove"; settingsOpen = false }) { Text("Remove") }
+                            }
+                        }
                         TextButton(enabled = !busy, onClick = {
                             DeviceConnection.clear(this@WorkspaceActivity); WorkspaceReminders.cancel(this@WorkspaceActivity)
                             tasks = emptyList(); lists = emptyList(); details = JSONObject(); reminders = emptyList()
                             connection = null; error = ""; listId = ""; status = "PENDING"; settingsOpen = false
                         }) { Text("Disconnect device") }
                     } }, confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } })
+                OutlinedTextField(search, { search = it }, label = { Text("Search tasks") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (labelAction.isNotEmpty()) AlertDialog(onDismissRequest = { if (!busy) labelAction = "" },
+                    title = { Text(if (labelAction == "rename") "Rename label" else "Remove label?") },
+                    text = { if (labelAction == "rename") OutlinedTextField(labelDraft, { labelDraft = it.take(60) }, singleLine = true, label = { Text("Label name") }) else Text("Remove $labelTarget? Your tasks will remain.") },
+                    confirmButton = { TextButton(enabled = !busy && (labelAction != "rename" || labelDraft.isNotBlank()), onClick = { run {
+                        val rename = labelAction == "rename"
+                        val body = JSONObject().put("name", labelTarget)
+                        if (rename) body.put("replacement", labelDraft.trim())
+                        client.request("/api/organization/labels/" + if (rename) "rename" else "remove", "POST", body)
+                        if (listId == labelTarget) listId = if (rename) labelDraft.trim() else ""
+                        labelAction = ""; refresh(client)
+                    } }) { Text(if (labelAction == "rename") "Save" else "Remove label") } },
+                    dismissButton = { TextButton(onClick = { labelAction = "" }) { Text("Cancel") } })
+                deleting?.let { task -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete task?") },
+                    text = { Text(task.getString("title")) }, confirmButton = { TextButton(enabled = !busy, onClick = { run {
+                        client.request("/api/tasks/" + task.taskId(), "DELETE"); deleting = null; refresh(client)
+                    } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }) }
+                evidence?.let { entries -> AlertDialog(onDismissRequest = { evidence = null }, title = { Text("Source evidence") },
+                    text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (entries.isEmpty()) Text("No linked message evidence.")
+                        entries.forEach { entry ->
+                            Text(if (entry.optBoolean("outgoing")) "You (sent)" else entry.optString("senderName").ifBlank { "Incoming message" }, style = MaterialTheme.typography.titleSmall)
+                            Text(entry.optString("text"))
+                            Text("Message ID: " + entry.optString("eventId") + "\n" + Instant.ofEpochMilli(entry.optLong("timestamp")).atZone(ZoneId.systemDefault()).toString(), style = MaterialTheme.typography.bodySmall)
+                        }
+                    } }, confirmButton = { TextButton(onClick = { evidence = null }) { Text("Done") } }) }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(listId.isEmpty(), { listId = "" }, label = { Text("All labels") })
-                        FilterChip(status == "PENDING", { status = "PENDING" }, label = { Text("Pending") })
-                        FilterChip(status == "VERIFY", { status = "VERIFY" }, label = { Text("Review") })
+                        FilterChip(status == "PENDING", { status = "PENDING"; viewFilter = "All" }, label = { Text("Inbox") })
+                        FilterChip(status == "VERIFY", { status = "VERIFY"; viewFilter = "All" }, label = { Text("AI review") })
                     } }
                     item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(status == "COMPLETED", { status = "COMPLETED"; listId = "" }, label = { Text("Completed") })
+                        FilterChip(status == "COMPLETED", { status = "COMPLETED"; listId = ""; viewFilter = "All" }, label = { Text("Completed") })
                         TextButton(onClick = { listId = ""; status = "PENDING" }) { Text("Reset") }
+                    } }
+                    item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("All", "My Day", "Important", "Planned").forEach { filter ->
+                            FilterChip(viewFilter == filter && status == "PENDING", { status = "PENDING"; viewFilter = filter }, label = { Text(filter) })
+                        }
                     } }
                     item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         labelsAvailable.forEach { label -> FilterChip(listId == label, { listId = if (listId == label) "" else label }, label = { Text(label) }) }
@@ -156,7 +211,7 @@ class WorkspaceActivity : ComponentActivity() {
                             } }) { Text("Dismiss") }
                         } }
                     }
-                    items(tasks.filter { t -> t.getString("status") == status && (listId.isEmpty() || labelsFor(details.optJSONObject(t.taskId()) ?: JSONObject()).contains(listId)) }, key = { it.taskId() }) { t ->
+                    items(tasks.filter { t -> t.getString("status") == status && (listId.isEmpty() || labelsFor(details.optJSONObject(t.taskId()) ?: JSONObject()).contains(listId)) && t.getString("title").contains(search, ignoreCase = true) && (viewFilter != "My Day" || t.stringOrNull("deadline") == LocalDate.now().toString()) && (viewFilter != "Important" || t.optString("priority") == "HIGH") && (viewFilter != "Planned" || t.stringOrNull("deadline") != null) }, key = { it.taskId() }) { t ->
                         val d = details.optJSONObject(t.taskId()) ?: JSONObject()
                         ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(t.getString("title"), style = MaterialTheme.typography.titleMedium)
@@ -165,14 +220,16 @@ class WorkspaceActivity : ComponentActivity() {
                             if (d.has("repeat") && !d.isNull("repeat")) Text("Repeats")
                             if (labelsFor(d).isNotEmpty()) Text(labelsFor(d).joinToString(" · "))
                             d.optJSONArray("subtasks")?.objects()?.let { steps -> if (steps.isNotEmpty()) Text("${steps.count { it.optBoolean("done") }}/${steps.size} steps") }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TextButton(onClick = { editing = t; editOpen = true }) { Text("Details") }
+                                TextButton(enabled = !busy, onClick = { run { evidence = JSONArray(client.request("/api/tasks/" + t.taskId() + "/citations")).objects() } }) { Text("Source") }
                                 if (status != "COMPLETED") Button(enabled = !busy, onClick = { run {
-                                    client.request("/api/tasks/" + t.taskId() + "/transition", "POST", JSONObject().put("from", status).put("to", if (status == "PENDING") "VERIFY" else "COMPLETED")); refresh(client)
-                                } }) { Text(if (status == "PENDING") "Review" else "Accept") }
+                                    client.request("/api/tasks/" + t.taskId() + "/transition", "POST", JSONObject().put("from", status).put("to", "COMPLETED")); refresh(client)
+                                } }) { Text(if (status == "PENDING") "Mark completed" else "Yes, Completed") }
                                 if (status == "VERIFY") TextButton(enabled = !busy, onClick = { run {
                                     client.request("/api/tasks/" + t.taskId() + "/transition", "POST", JSONObject().put("from", "VERIFY").put("to", "PENDING")); refresh(client)
-                                } }) { Text("Reject") }
+                                } }) { Text("Not done") }
+                                TextButton(enabled = !busy, onClick = { deleting = t }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                             }
                         } }
                     }
