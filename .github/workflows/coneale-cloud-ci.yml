@@ -44,9 +44,15 @@ jobs:
           export PATH="$sdk_bin:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
           avdmanager create avd -n coneale-smoke -k 'system-images;android-35;google_apis;x86_64' <<< no
-          nohup "$ANDROID_HOME/emulator/emulator" -avd coneale-smoke -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 240 adb wait-for-device
-          for attempt in {1..60}; do
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd coneale-smoke -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          for attempt in {1..100}; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              tail -60 "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
             if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then
               adb shell input keyevent 82
               exit 0
