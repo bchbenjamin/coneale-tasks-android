@@ -20,8 +20,21 @@ class WorkspaceInstrumentedTest {
     val compose = createAndroidComposeRule<WorkspaceActivity>()
 
     @Test
+    fun pairingConfigurationRejectsInvalidDeviceKey() {
+        compose.onNodeWithText("Coneale Tasks").assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasText("Pairing configuration"))
+            .performTextInput("""{"version":1,"server":"https://example.invalid","token":"invalid-device-key"}""")
+        compose.onNodeWithText("Connect", substring = false).performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText("Invalid device key.")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Invalid device key.").assertIsDisplayed()
+    }
+
+    @Test
     fun connectionFormRejectsInvalidDeviceKey() {
         compose.onNodeWithText("Coneale Tasks").assertIsDisplayed()
+        compose.onNodeWithText("Enter server and device key manually").performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and hasText("HTTPS server URL"))
             .performTextInput("https://example.invalid")
         compose.onNode(hasSetTextAction() and hasText("Device key"))
