@@ -12,15 +12,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 private val colors = darkColorScheme(
-    primary = Color(0xFF087FF5), onPrimary = Color.White,
+    primary = Color(0xFF0075FF), onPrimary = Color.White,
     primaryContainer = Color(0xFF14345C), onPrimaryContainer = Color(0xFFD6E8FF),
     secondary = Color(0xFFB5B5B5), onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF303030), onSecondaryContainer = Color.White,
-    background = Color.Black, onBackground = Color(0xFFF4F4F4),
-    surface = Color(0xFF171717), onSurface = Color(0xFFF4F4F4),
-    surfaceVariant = Color(0xFF282828), onSurfaceVariant = Color(0xFFB4B4B4),
+    secondaryContainer = Color(0xFF333333), onSecondaryContainer = Color.White,
+    background = Color.Black, onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF212121), onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF292929), onSurfaceVariant = Color(0xFFAAAAAA),
     surfaceContainer = Color(0xFF202020), surfaceContainerHigh = Color(0xFF262626),
-    surfaceContainerHighest = Color(0xFF303030), outline = Color(0xFF626262),
+    surfaceContainerHighest = Color(0xFF333333), outline = Color(0xFF626262),
     outlineVariant = Color(0xFF333333), error = Color(0xFFFFA4A4)
 )
 @Composable internal fun ConealeTheme(content: @Composable () -> Unit) {

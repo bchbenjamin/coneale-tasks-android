@@ -91,7 +91,7 @@ class ReminderJob : JobService() {
         job = CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             try { WorkspaceReminders.check(this@ReminderJob, connection); jobFinished(params, false) }
             catch (e: CancellationException) { throw e }
-            catch (_: Exception) { jobFinished(params, false) }
+            catch (_: Exception) { jobFinished(params, true) }
         }
         return true
     }

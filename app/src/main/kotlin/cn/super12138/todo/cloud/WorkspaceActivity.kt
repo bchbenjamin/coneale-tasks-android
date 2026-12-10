@@ -62,6 +62,9 @@ class WorkspaceActivity : ComponentActivity() {
         var settingsOpen by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
+        var polling by remember { mutableStateOf(false) }
+        var lastTaskSync by remember { mutableStateOf<Instant?>(null) }
+        var syncWarning by remember { mutableStateOf("") }
         var syncMessage by remember { mutableStateOf("") }
         var priorityFilter by remember { mutableStateOf("All") }
         var tasks by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -80,7 +83,7 @@ class WorkspaceActivity : ComponentActivity() {
         var labelAction by remember { mutableStateOf("") }
         var labelTarget by remember { mutableStateOf("") }
         var labelDraft by remember { mutableStateOf("") }
-        val client = connection?.let { WorkspaceClient(it) }
+        val client = remember(connection) { connection?.let { WorkspaceClient(it) } }
         fun labelsFor(data: JSONObject): List<String> {
             val legacy = lists.firstOrNull { it.optString("id") == data.optString("listId") && it.optString("id") != "general" }?.optString("name")
             val a = data.optJSONArray("labels") ?: JSONArray()
@@ -90,13 +93,15 @@ class WorkspaceActivity : ComponentActivity() {
             tasks.flatMap { labelsFor(details.optJSONObject(it.taskId()) ?: JSONObject()) }).distinct().sorted()
         suspend fun refresh(c: WorkspaceClient) {
             val nextTasks = c.tasks(); val nextLists = c.lists(); val nextDetails = c.details()
-            tasks = nextTasks; lists = nextLists; details = nextDetails; reminders = c.reminders()
+            tasks = nextTasks; lists = nextLists; details = nextDetails; lastTaskSync = Instant.now(); syncWarning = ""
+            reminders = c.reminders()
             runCatching { WorkspaceReminders.plan(this@WorkspaceActivity, c) }
         }
         fun run(block: suspend () -> Unit) {
             if (busy) return
             scope.launch {
                 busy = true; error = ""
+                while (polling) delay(50)
                 try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "Request failed" }
                 finally { busy = false }
             }
@@ -104,12 +109,19 @@ class WorkspaceActivity : ComponentActivity() {
         LaunchedEffect(connection) {
             val conn = connection ?: return@LaunchedEffect
             val c = WorkspaceClient(conn)
-            try { refresh(c); WorkspaceReminders.schedule(this@WorkspaceActivity) }
-            catch (e: Exception) { if (e is CancellationException) throw e; error = e.message ?: "Connection unavailable" }
-            while (true) {
-                try { reminders = c.reminders(); WorkspaceReminders.check(this@WorkspaceActivity, conn) }
-                catch (e: Exception) { if (e is CancellationException) throw e }
-                delay(30000)
+            WorkspaceReminders.schedule(this@WorkspaceActivity)
+            while (isActive) {
+                // Refresh all server task data, including changes made by the web or an MCP assistant.
+                // Do not replace an editor's draft while the user is editing.
+                if (!busy && !editOpen && !settingsOpen && labelAction.isEmpty() && deleting == null && evidence == null &&
+                    lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                    polling = true
+                    try { refresh(c); WorkspaceReminders.check(this@WorkspaceActivity, conn) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { syncWarning = "Task sync unavailable. Showing last loaded data." }
+                    finally { polling = false }
+                }
+                delay(15000)
             }
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -123,6 +135,8 @@ class WorkspaceActivity : ComponentActivity() {
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (syncMessage.isNotBlank()) Text(syncMessage, style = MaterialTheme.typography.bodySmall)
+            if (syncWarning.isNotBlank()) Text(syncWarning, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            else if (client != null) lastTaskSync?.let { Text("Synced · " + it.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm")), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             if (connection == null) {
                 Column(
                     Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).fillMaxWidth(),
@@ -164,7 +178,7 @@ class WorkspaceActivity : ComponentActivity() {
                     OutlinedButton(modifier = Modifier.weight(1f), enabled = !busy, onClick = { run { refresh(client) } }) { Text("Refresh tasks") }
                     OutlinedButton(modifier = Modifier.weight(1f), enabled = !busy, onClick = { run {
                         syncMessage = "Synchronizing messages…"
-                        try { client.sync(); refresh(client); syncMessage = "Messages synchronized." }
+                        try { val result = JSONObject(client.sync()); refresh(client); syncMessage = if (result.optBoolean("busy")) "Message synchronization already running." else "${result.optInt("accepted")} messages accepted · ${result.optInt("failed")} failed batches" }
                         catch (e: Exception) { syncMessage = ""; throw e }
                     } }) { Text("Sync messages") }
                 }
@@ -197,7 +211,7 @@ class WorkspaceActivity : ComponentActivity() {
                         }
                         TextButton(enabled = !busy, onClick = {
                             DeviceConnection.clear(this@WorkspaceActivity); WorkspaceReminders.cancel(this@WorkspaceActivity)
-                            tasks = emptyList(); lists = emptyList(); details = JSONObject(); reminders = emptyList()
+                            tasks = emptyList(); lists = emptyList(); details = JSONObject(); reminders = emptyList(); lastTaskSync = null; syncWarning = ""; syncMessage = ""
                             connection = null; error = ""; listId = ""; status = "PENDING"; settingsOpen = false
                         }) { Text("Disconnect device") }
                     } }, confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } })

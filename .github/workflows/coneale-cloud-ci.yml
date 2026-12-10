@@ -68,6 +68,7 @@ jobs:
           exit 1
       - name: Capture real launcher and pairing screen
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
           adb install -r "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
@@ -75,7 +76,8 @@ jobs:
           sleep 3
           mkdir -p app/build/visual-evidence
           adb exec-out screencap -p > app/build/visual-evidence/pairing.png
-          adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
+          adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | tee app/build/visual-evidence/activity.txt
+          grep -q WorkspaceActivity app/build/visual-evidence/activity.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

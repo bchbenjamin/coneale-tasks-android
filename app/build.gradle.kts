@@ -41,8 +41,8 @@ android {
         applicationId = "cn.super12138.todo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1354
-        versionName = "0.1.0-preview.4"
+        versionCode = 1355
+        versionName = "0.1.0-preview.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

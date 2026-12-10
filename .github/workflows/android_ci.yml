@@ -95,8 +95,8 @@ jobs:
           set -euo pipefail
           apk=$(find app/build/outputs/apk/release -name '*.apk' -type f | head -1)
           test -s "$apk"
-          cp "$apk" Coneale-Tasks-v0.1.0-preview.4.apk
-          sha256sum Coneale-Tasks-v0.1.0-preview.4.apk > SHA256SUMS
-          tag=v0.1.0-preview.4
+          cp "$apk" Coneale-Tasks-v0.1.0-preview.5.apk
+          sha256sum Coneale-Tasks-v0.1.0-preview.5.apk > SHA256SUMS
+          tag=v0.1.0-preview.5
           if gh release view "$tag" >/dev/null 2>&1; then echo "Preview already published; preserving immutable assets."; exit 0; fi
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Coneale Tasks Android preview 4" --notes "Standalone Coneale Tasks launcher, dark workspace styling, redesigned pairing, streamlined task navigation, reminders and manual sync. Requires compatible server. Preview signing; device notification permissions and exact-alarm access may be required." Coneale-Tasks-v0.1.0-preview.4.apk SHA256SUMS
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Coneale Tasks Android preview 5" --notes "Shared task-state refresh, unified dark palette, native launcher, pairing, reminders and manual message sync. Requires compatible server. Preview signing; device notification permissions and exact-alarm access may be required." Coneale-Tasks-v0.1.0-preview.5.apk SHA256SUMS
