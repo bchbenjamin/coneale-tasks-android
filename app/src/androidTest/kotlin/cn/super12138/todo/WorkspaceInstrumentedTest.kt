@@ -1,7 +1,6 @@
 package cn.super12138.todo
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -29,7 +28,7 @@ class WorkspaceInstrumentedTest {
         org.junit.Assert.assertEquals("Coneale Tasks", pm.getApplicationLabel(activity.applicationInfo).toString())
         compose.onNodeWithText("Coneale Tasks").assertIsDisplayed()
         compose.onNodeWithText("Connect workspace").assertIsDisplayed()
-        compose.onNodeWithText("VerveDo").assertDoesNotExist()
+        org.junit.Assert.assertTrue(compose.onAllNodes(hasText("VerveDo")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

@@ -1,57 +1,26 @@
-![应用界面一览](https://s2.loli.net/2026/02/09/EJS1HLOAvKyaRsl.png)
+# Coneale Tasks for Android
 
-# VerveDo
+Native companion to the self-hosted [Coneale Tasks](https://tasks.coneale.bchbenjamin.in/) workspace.
 
-一个简单的、遵循 Material 3 Expressive 的待办应用，使用 Jetpack Compose 编写
+## Install and connect
 
-**简体中文** | [English](https://github.com/Super12138/VerveDo/blob/main/README_EN.md)
+Download the APK from [Releases](https://github.com/bchbenjamin/coneale-tasks-android/releases). Open Coneale Tasks, then paste the pairing configuration from your web workspace under Settings → Connected AI assistants → Android devices. The manual HTTPS workspace URL and device key option is also available. Keep the device key private.
 
-[![Android CI](https://github.com/Super12138/VerveDo/actions/workflows/android_ci.yml/badge.svg)](https://github.com/Super12138/VerveDo/actions/workflows/android_ci.yml)
-[![Crowdin](https://badges.crowdin.net/vervedo/localized.svg)](https://crowdin.com/project/vervedo)
-![GitHub Release 最新版本](https://img.shields.io/github/v/release/Super12138/VerveDo?style=flat-square)
-![GitHub Release 总下载数](https://img.shields.io/github/downloads/Super12138/VerveDo/total?style=flat-square)
+## Workspace features
 
-## 📦 版本支持
+- Inbox, My Day, Important, Planned, AI review and Completed views.
+- Create, edit, delete and complete tasks; manage labels, priority, notes and subtasks.
+- Inspect linked message evidence and review AI-proposed completions.
+- Refresh tasks and request message synchronization on the server.
+- Set one-time and recurring reminders independently of task recurrence.
+- Enable Android notifications and optionally precise alarms. Background delivery depends on connectivity, battery policies and the server version.
 
-支持 `Android 8.0 (Oreo)` 至 `Android 17.0 (Cinnamon Bun)`
+The Android client uses the existing workspace and its AI configuration. It does not require a second AI API key. See the [documentation](https://tasks.coneale.bchbenjamin.in/docs/#android) for setup and compatibility.
 
-## 📃 许可证
+## Build
 
-[GPL-3.0-only](https://github.com/Super12138/VerveDo/blob/main/LICENSE)
+`./gradlew :app:assembleDebug` or `./gradlew :app:assembleRelease`. Preview builds may be signed with a debug certificate; upgrading across different certificates requires a clean installation.
 
-## ✨ 功能
+## License and upstream attribution
 
-- [x] Jetpack Compose
-- [x] Material 3 **Expressive** 设计
-- [x] 任务分类
-- [x] 任务优先级
-- [x] 数据备份
-- [x] 时间划分功能
-- ...
-
-## ⬇️ 下载
-
-> [!IMPORTANT]
-> 下方两个渠道是官方认定的安全渠道，请从这两个渠道下载待办以保证个人隐私不被侵犯。
->
-> 待办不会自动更新，建议[订阅 GitHub Release 发行通知](https://docs.github.com/zh/account-and-profile/managing-subscriptions-and-notifications-on-github/setting-up-notifications/configuring-notifications#configuring-your-watch-settings-for-an-individual-repository)或者[安装 F-Droid](https://f-droid.org/) 检查更新
-
-[前往 GitHub Release](https://github.com/Super12138/VerveDo/releases/)或者[从 F-Droid 上下载](https://f-droid.org/packages/cn.super12138.todo)
-
-[<img src="./art/get-it-on-fdroid-zh-cn.png" height="100" />](https://f-droid.org/packages/cn.super12138.todo)
-
-## 📸 截图
-
-| ![概览界面（浅色）](https://s2.loli.net/2026/02/09/nhuMmF8L7Oqk4dp.png) | ![概览界面（深色）](https://s2.loli.net/2026/02/09/Oari6zwC14gLPNl.png) |
-| ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 概览界面（浅色）                                                        | 概览界面（深色）                                                        |
-| ![待办列表](https://s2.loli.net/2026/02/09/LbqGhyJXjke2gZ3.png)         | ![添加待办](https://s2.loli.net/2026/02/09/Da3h29rxFMmJQiV.png)         |
-| 待办列表                                                                | 添加待办                                                                |
-
-## 🤝 贡献
-你可以为 VerveDo 贡献代码和翻译。
-贡献代码只需提交 Pull Request 即可，贡献翻译请[加入 Crowdin 项目](https://crowdin.com/project/vervedo)。若需提出新语言，请提交 Issue。
-
-<a href="https://crowdin.com/project/vervedo">
-    <img style="width:140; height:40px" src="./art/localization-at-white-rounded-bordered@1x.png" srcset="./art/localization-at-white-rounded-bordered@1x.png 1x,./art/localization-at-white-rounded-bordered@2x.png 2x" alt="VerveDo Crowdin 项目" />
-</a>
+This project is derived from [VerveDo](https://github.com/Super12138/VerveDo), by Super12138 and contributors, and retains its GPL-3.0-only license. See [LICENSE](LICENSE) and repository history. The Android package identifier is retained for installation compatibility where signing certificates match; the Coneale workspace is the only launcher activity.
