@@ -12,9 +12,7 @@ pluginManagement {
     }
 }
 
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-}
+// JDK 25 is installed explicitly in CI; no remote toolchain resolver is required.
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
@@ -25,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VerveDo"
+rootProject.name = "Coneale Tasks"
 include(":app")
