@@ -68,6 +68,7 @@ jobs:
           exit 1
       - name: Capture real launcher and pairing screen
         run: |
+          chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
           adb install -r "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p cn.super12138.todo

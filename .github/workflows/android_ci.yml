@@ -98,4 +98,5 @@ jobs:
           cp "$apk" Coneale-Tasks-v0.1.0-preview.4.apk
           sha256sum Coneale-Tasks-v0.1.0-preview.4.apk > SHA256SUMS
           tag=v0.1.0-preview.4
+          if gh release view "$tag" >/dev/null 2>&1; then echo "Preview already published; preserving immutable assets."; exit 0; fi
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Coneale Tasks Android preview 4" --notes "Standalone Coneale Tasks launcher, dark workspace styling, redesigned pairing, streamlined task navigation, reminders and manual sync. Requires compatible server. Preview signing; device notification permissions and exact-alarm access may be required." Coneale-Tasks-v0.1.0-preview.4.apk SHA256SUMS
