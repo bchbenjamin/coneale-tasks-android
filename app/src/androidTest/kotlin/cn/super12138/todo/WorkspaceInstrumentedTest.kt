@@ -1,6 +1,7 @@
 package cn.super12138.todo
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -18,6 +19,18 @@ import org.junit.runner.RunWith
 class WorkspaceInstrumentedTest {
     @get:Rule
     val compose = createAndroidComposeRule<WorkspaceActivity>()
+
+    @Test
+    fun launcherIsConealeWorkspace() {
+        val activity = compose.activity
+        val pm = activity.packageManager
+        val launcher = pm.getLaunchIntentForPackage(activity.packageName)
+        org.junit.Assert.assertEquals(WorkspaceActivity::class.java.name, launcher?.component?.className)
+        org.junit.Assert.assertEquals("Coneale Tasks", pm.getApplicationLabel(activity.applicationInfo).toString())
+        compose.onNodeWithText("Coneale Tasks").assertIsDisplayed()
+        compose.onNodeWithText("Connect workspace").assertIsDisplayed()
+        compose.onNodeWithText("VerveDo").assertDoesNotExist()
+    }
 
     @Test
     fun pairingConfigurationRejectsInvalidDeviceKey() {

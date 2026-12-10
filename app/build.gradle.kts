@@ -41,12 +41,12 @@ android {
         applicationId = "cn.super12138.todo"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1353
-        versionName = "3.6.2"
+        versionCode = 1354
+        versionName = "0.1.0-preview.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        base.archivesName.set("vervedo-${versionName}")
+        base.archivesName.set("coneale-tasks-${versionName}")
     }
 
     buildTypes {

@@ -17,6 +17,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -38,9 +47,10 @@ import java.time.format.DateTimeFormatter
 class WorkspaceActivity : ComponentActivity() {
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { MaterialTheme { Surface(Modifier.fillMaxSize()) { Workspace() } } }
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        setContent { ConealeTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Workspace() } } }
     }
     @Composable private fun Workspace() {
         val scope = rememberCoroutineScope()
@@ -103,46 +113,61 @@ class WorkspaceActivity : ComponentActivity() {
             }
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.coneale_tasks_mark), contentDescription = null, modifier = Modifier.size(36.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Coneale Tasks", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = { finish() }) { Text("Back") }
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.coneale_tasks_mark), contentDescription = null, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Coneale Tasks", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (client != null) TextButton(onClick = { settingsOpen = true }) { Text("Settings") }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (syncMessage.isNotBlank()) Text(syncMessage, style = MaterialTheme.typography.bodySmall)
             if (connection == null) {
                 Column(
-                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text("Pair once with your workspace. AI provider settings, imported messages and tasks stay on the server.")
-                    Text("In the web workspace, open Settings → Connected AI assistants → Android devices, then copy the pairing configuration.")
-                    OutlinedTextField(pairing, { pairing = it.take(4096) }, label = { Text("Pairing configuration") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
-                    TextButton(onClick = { manualPairing = !manualPairing }) { Text(if (manualPairing) "Hide manual connection" else "Enter server and device key manually") }
-                    // Preserve the older pairing method for existing workspaces and self-hosted deployments.
-                    if (manualPairing) {
-                        OutlinedTextField(server, { server = it }, label = { Text("HTTPS server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(token, { token = it }, label = { Text("Device key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+                    Text("Your commitments,\nin one place.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("Connect your workspace to bring your tasks, conversations and reminders together.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Connect workspace", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text("Pair once. Your AI settings and tasks stay on your server.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            PairingStep("1", "Open your web workspace")
+                            PairingStep("2", "Settings → Connected AI assistants → Android devices")
+                            PairingStep("3", "Copy and paste your pairing configuration")
+                            if (!manualPairing) {
+                                OutlinedTextField(pairing, { pairing = it.take(4096) }, label = { Text("Pairing configuration") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                            } else {
+                                OutlinedTextField(server, { server = it }, label = { Text("HTTPS server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(token, { token = it }, label = { Text("Device key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                            }
+                            Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy, onClick = { run {
+                                val conn = if (!manualPairing) Connection.fromPairing(pairing) else Connection.parse(server, token)
+                                refresh(WorkspaceClient(conn)); DeviceConnection.save(this@WorkspaceActivity, conn)
+                                token = ""; pairing = ""; connection = conn
+                            } }) { Text(if (busy) "Connecting…" else "Connect") }
+                            TextButton(modifier = Modifier.fillMaxWidth(), onClick = { manualPairing = !manualPairing; error = "" }) { Text(if (manualPairing) "Use pairing configuration" else "Enter server and device key manually", style = MaterialTheme.typography.labelMedium) }
+                        }
                     }
-                    Button(enabled = !busy, onClick = { run {
-                        val conn = if (pairing.isNotBlank()) Connection.fromPairing(pairing) else Connection.parse(server, token)
-                        refresh(WorkspaceClient(conn)); DeviceConnection.save(this@WorkspaceActivity, conn)
-                        token = ""; pairing = ""; connection = conn
-                    } }) { Text("Connect") }
+                    Text("Private by design · Self-hosted workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://tasks.coneale.bchbenjamin.in/docs/#android"))) }) { Text("Pairing help") }
                 }
             } else if (client != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = !busy, onClick = { editing = null; editOpen = true }) { Text("Add task") }
-                    OutlinedButton(enabled = !busy, onClick = { run { refresh(client) } }) { Text("Refresh") }
-                    TextButton(onClick = { settingsOpen = true }) { Text("Settings") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(when(status) { "VERIFY" -> "AI review"; "COMPLETED" -> "Completed"; else -> if (viewFilter == "All") "Inbox" else viewFilter }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Button(enabled = !busy, onClick = { editing = null; editOpen = true }) { Text("+ Task") }
                 }
-                OutlinedButton(enabled = !busy, onClick = { run {
-                    syncMessage = "Synchronizing messages…"
-                    try { client.sync(); refresh(client); syncMessage = "Message synchronization finished. Automatic extraction uses your saved server settings." }
-                    catch (e: Exception) { syncMessage = ""; throw e }
-                } }) { Text("Sync messages now") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !busy, onClick = { run { refresh(client) } }) { Text("Refresh tasks") }
+                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !busy, onClick = { run {
+                        syncMessage = "Synchronizing messages…"
+                        try { client.sync(); refresh(client); syncMessage = "Messages synchronized." }
+                        catch (e: Exception) { syncMessage = ""; throw e }
+                    } }) { Text("Sync messages") }
+                }
                 if (settingsOpen) AlertDialog(onDismissRequest = { settingsOpen = false },
                     title = { Text("Workspace settings") },
                     text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -206,21 +231,20 @@ class WorkspaceActivity : ComponentActivity() {
                         }
                     } }, confirmButton = { TextButton(onClick = { evidence = null }) { Text("Done") } }) }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(listId.isEmpty(), { listId = "" }, label = { Text("All labels") })
-                        FilterChip(status == "PENDING", { status = "PENDING"; viewFilter = "All" }, label = { Text("Inbox") })
-                        FilterChip(status == "VERIFY", { status = "VERIFY"; viewFilter = "All" }, label = { Text("AI review") })
-                    } }
-                    item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(status == "COMPLETED", { status = "COMPLETED"; listId = ""; viewFilter = "All" }, label = { Text("Completed") })
-                        TextButton(onClick = { listId = ""; status = "PENDING" }) { Text("Reset") }
-                    } }
-                    item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("All", "My Day", "Important", "Planned").forEach { filter ->
-                            FilterChip(viewFilter == filter && status == "PENDING", { status = "PENDING"; viewFilter = filter }, label = { Text(filter) })
+                    item {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Inbox", "My Day", "Important", "Planned", "AI review", "Completed").forEach { view ->
+                                val selected = when(view) { "AI review" -> status == "VERIFY"; "Completed" -> status == "COMPLETED"; "Inbox" -> status == "PENDING" && viewFilter == "All"; else -> status == "PENDING" && viewFilter == view }
+                                FilterChip(selected, {
+                                    status = when(view) { "AI review" -> "VERIFY"; "Completed" -> "COMPLETED"; else -> "PENDING" }
+                                    viewFilter = if (view in listOf("My Day","Important","Planned")) view else "All"
+                                    listId = ""
+                                }, label = { Text(view) })
+                            }
                         }
-                    } }
-                    item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    }
+                    item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(listId.isEmpty(), { listId = "" }, label = { Text("All labels") })
                         labelsAvailable.forEach { label -> FilterChip(listId == label, { listId = if (listId == label) "" else label }, label = { Text(label) }) }
                     } }
                     items(reminders, key = { "reminder:" + it.getString("id") }) { r ->
@@ -233,8 +257,8 @@ class WorkspaceActivity : ComponentActivity() {
                     }
                     items(tasks.filter { t -> t.getString("status") == status && (listId.isEmpty() || labelsFor(details.optJSONObject(t.taskId()) ?: JSONObject()).contains(listId)) && (priorityFilter == "All" || t.optString("priority") == priorityFilter) && t.getString("title").contains(search, ignoreCase = true) && (viewFilter != "My Day" || t.stringOrNull("deadline") == LocalDate.now().toString()) && (viewFilter != "Important" || t.optString("priority") == "HIGH") && (viewFilter != "Planned" || t.stringOrNull("deadline") != null) }, key = { it.taskId() }) { t ->
                         val d = details.optJSONObject(t.taskId()) ?: JSONObject()
-                        ElevatedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(t.getString("title"), style = MaterialTheme.typography.titleMedium)
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(t.getString("title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             Text(listOfNotNull(t.getString("priority").takeIf { it != "NORMAL" }, t.stringOrNull("deadline")?.let { "Due " + it }).joinToString(" · "))
                             d.optString("description").takeIf { it.isNotBlank() }?.let { Text(it.substringBefore("\n\nSource: ").take(240), style = MaterialTheme.typography.bodySmall) }
                             if (d.has("repeat") && !d.isNull("repeat")) Text("Repeating task")
@@ -295,7 +319,13 @@ class WorkspaceActivity : ComponentActivity() {
         AlertDialog(onDismissRequest = { if (!busy) onClose() }, title = { Text(if (task == null) "New task" else "Task details") },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = it.take(500) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(deadline, { deadline = it }, label = { Text("Deadline (YYYY-MM-DD)") }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                        val initial = runCatching { LocalDate.parse(deadline) }.getOrDefault(LocalDate.now())
+                        DatePickerDialog(this@WorkspaceActivity, { _, y, m, d -> deadline = LocalDate.of(y,m+1,d).toString() }, initial.year,initial.monthValue-1,initial.dayOfMonth).show()
+                    }) { Text(if (deadline.isBlank()) "Choose deadline" else deadline) }
+                    if (deadline.isNotBlank()) TextButton(onClick = { deadline = "" }) { Text("Clear") }
+                }
                 Text("Priority")
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("LOW", "NORMAL", "HIGH").forEach { p -> FilterChip(priority == p, { priority = p }, label = { Text(p.lowercase()) }) }
@@ -314,8 +344,10 @@ class WorkspaceActivity : ComponentActivity() {
                 OutlinedTextField(step, { step = it.take(500) }, label = { Text("New step") })
                 TextButton(enabled = step.isNotBlank() && steps.size < 100, onClick = { steps = steps + (step.trim() to false); step = "" }) { Text("Add step") }
                 Text("Repeat task")
-                listOf("", "DAY", "WEEK", "MONTH", "YEAR").forEach { unit ->
-                    FilterChip(repeat == unit, { repeat = unit }, label = { Text(unit.ifEmpty { "Never" }.lowercase()) })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("" to "Never", "DAY" to "Daily", "WEEK" to "Weekly", "MONTH" to "Monthly", "YEAR" to "Yearly").forEach { (unit,label) ->
+                        FilterChip(repeat == unit, { repeat = unit }, label = { Text(label) })
+                    }
                 }
                 if (repeat.isNotEmpty()) OutlinedTextField(interval, { interval = it }, label = { Text("Repeat interval") }, singleLine = true)
                 Text("Reminder schedule", style = MaterialTheme.typography.titleMedium)

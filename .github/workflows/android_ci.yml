@@ -95,7 +95,7 @@ jobs:
           set -euo pipefail
           apk=$(find app/build/outputs/apk/release -name '*.apk' -type f | head -1)
           test -s "$apk"
-          cp "$apk" Coneale-Tasks-v0.1.0-preview.3.apk
-          sha256sum Coneale-Tasks-v0.1.0-preview.3.apk > SHA256SUMS
-          tag=v0.1.0-preview.3
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Coneale Tasks Android preview 3" --notes "Native task management, immediate completion, manual message sync, independent recurring reminders and updated launcher icon. Requires compatible server. Preview signing; device notification permissions and exact-alarm access may be required." Coneale-Tasks-v0.1.0-preview.3.apk SHA256SUMS
+          cp "$apk" Coneale-Tasks-v0.1.0-preview.4.apk
+          sha256sum Coneale-Tasks-v0.1.0-preview.4.apk > SHA256SUMS
+          tag=v0.1.0-preview.4
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Coneale Tasks Android preview 4" --notes "Standalone Coneale Tasks launcher, dark workspace styling, redesigned pairing, streamlined task navigation, reminders and manual sync. Requires compatible server. Preview signing; device notification permissions and exact-alarm access may be required." Coneale-Tasks-v0.1.0-preview.4.apk SHA256SUMS

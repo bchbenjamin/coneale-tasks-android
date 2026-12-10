@@ -66,6 +66,20 @@ jobs:
           done
           tail -60 "$RUNNER_TEMP/emulator.log"
           exit 1
+      - name: Capture real launcher and pairing screen
+        run: |
+          ./gradlew :app:assembleDebug --no-daemon
+          adb install -r "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p cn.super12138.todo
+          sleep 3
+          mkdir -p app/build/visual-evidence
+          adb exec-out screencap -p > app/build/visual-evidence/pairing.png
+          adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coneale-android-visual-evidence
+          path: app/build/visual-evidence/
       - name: Run workspace instrumentation tests
         run: |
           chmod +x gradlew
