@@ -71,8 +71,16 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon
-          adb install -r "$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
-          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p cn.super12138.todo
+          apk=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          test -x "$aapt"
+          badging=$("$aapt" dump badging "$apk")
+          pkg=$(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          activity=$(printf '%s\n' "$badging" | sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p")
+          test -n "$pkg"
+          test "$activity" = cn.super12138.todo.cloud.WorkspaceActivity
+          adb install -r "$apk"
+          adb shell am start -W -n "$pkg/$activity"
           sleep 3
           mkdir -p app/build/visual-evidence
           adb exec-out screencap -p > app/build/visual-evidence/pairing.png
