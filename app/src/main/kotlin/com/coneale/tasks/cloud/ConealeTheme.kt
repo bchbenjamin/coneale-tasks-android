@@ -1,5 +1,7 @@
 package com.coneale.tasks.cloud
 
+import android.os.Build
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -46,7 +48,12 @@ private val light = lightColorScheme(
     onError = Color.White, errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002)
 )
 @Composable internal fun ConealeTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) dark else light, shapes = Shapes(
+    val context = LocalContext.current
+    val darkMode = isSystemInDarkTheme()
+    val scheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (darkMode) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else if (darkMode) dark else light
+    MaterialTheme(colorScheme = scheme, shapes = Shapes(
         extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(8.dp),
         medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp),
         extraLarge = RoundedCornerShape(28.dp)

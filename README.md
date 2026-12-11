@@ -4,11 +4,11 @@ Native Material 3 companion to the self-hosted [Coneale Tasks](https://tasks.con
 
 ## Install
 
-Download the [current release](https://github.com/bchbenjamin/coneale-tasks-android/releases/latest), verify SHA256SUMS, and install. Pair using the configuration in web Settings → Connected AI assistants → Android devices. This includes the server URL and device key; no separate AI provider key is required. Earlier application IDs or different signing certificates require a clean installation and pairing. Server-side data is unaffected.
+Download the [current release](https://github.com/bchbenjamin/coneale-tasks-android/releases/latest), verify SHA256SUMS, and install. Pair using the configuration in web Settings → Connected AI assistants → Android devices. This includes the server URL and device key; no separate AI provider key is required. If you paste only a device key, the app switches to manual pairing and asks for the workspace HTTPS origin. Never share the device key; revoke it in web settings if exposed. Earlier application IDs or different signing certificates require a clean installation and pairing. Server-side data is unaffected.
 
 ## Features
 
-- Native Material 3 components with system light/dark themes and Coneale branding.
+- Native Material 3 components with system light/dark themes and Android 12+ Monet dynamic colours and Coneale branding.
 - Inbox, My Day, Important, Planned, AI review and Completed; create, edit, search, complete and delete tasks.
 - Labels, priorities, deadlines, descriptions, notes, subtasks, task recurrence and separate date/time recurring reminders.
 - Original message evidence and per-conversation mute/unmute; shared server-side source policy.

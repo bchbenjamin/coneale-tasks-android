@@ -45,6 +45,23 @@ class WorkspaceInstrumentedTest {
     }
 
     @Test
+    fun rawKeyOpensManualPairingWithoutLeakingCredential() {
+        val key = "ct_" + "A".repeat(43)
+        compose.onNode(hasSetTextAction() and hasText("Pairing configuration")).performTextInput(key)
+        compose.onNodeWithText("Connect", substring = false).performScrollTo().performClick()
+        compose.onNodeWithText("Device key detected. Enter your workspace URL to continue.").assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasText("HTTPS server URL")).assertIsDisplayed()
+        org.junit.Assert.assertTrue(compose.onAllNodes(hasText("cannot be converted", substring = true)).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun malformedPairingDoesNotExposeInput() {
+        compose.onNode(hasSetTextAction() and hasText("Pairing configuration")).performTextInput("sensitive-invalid-configuration")
+        compose.onNodeWithText("Connect", substring = false).performScrollTo().performClick()
+        compose.onNodeWithText("Paste the full pairing configuration, or enter a server URL and device key.").assertIsDisplayed()
+    }
+
+    @Test
     fun connectionFormRejectsInvalidDeviceKey() {
         compose.onNodeWithText("Coneale Tasks").assertIsDisplayed()
         compose.onNodeWithText("Enter server and device key manually").performScrollTo().performClick()

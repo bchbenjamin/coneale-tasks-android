@@ -16,21 +16,45 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+internal class WorkspaceInputError(message: String) : IllegalArgumentException(message)
+internal class WorkspaceHttpError(val status: Int) : IllegalStateException("Workspace request failed ($status)")
+internal fun safeWorkspaceError(e: Exception): String = when (e) {
+    is WorkspaceInputError -> e.message ?: "Invalid connection details."
+    is WorkspaceHttpError -> when(e.status) {
+        401, 403 -> "Device key not authorized. Create a new key in workspace settings."
+        404 -> "Workspace endpoint not found. Check the server URL and version."
+        else -> "Workspace request failed (${e.status})."
+    }
+    is java.net.UnknownHostException -> "Workspace server not found. Check the server URL."
+    is java.net.SocketTimeoutException -> "Workspace connection timed out. Try again."
+    is javax.net.ssl.SSLException -> "Secure connection failed. Check the server HTTPS certificate."
+    is java.io.IOException -> "Could not reach the workspace. Check your connection."
+    is org.json.JSONException -> "Unexpected workspace response. Check the server version."
+    else -> "Request failed. Try again."
+}
 internal data class Connection(val server: String, val token: String) {
     companion object {
+        private val keyPattern = Regex("ct_[A-Za-z0-9_-]{43}")
+        fun isDeviceKey(value: String) = keyPattern.matches(value.trim())
         fun fromPairing(value: String): Connection {
-            val bundle = JSONObject(value.trim())
-            require(bundle.optInt("version") == 1) { "Unsupported pairing configuration." }
-            return parse(bundle.getString("server"), bundle.getString("token"))
+            val input = value.trim()
+            if (isDeviceKey(input)) throw WorkspaceInputError("Device key detected. Enter your workspace URL to continue.")
+            val bundle = try { JSONObject(input) } catch (_: org.json.JSONException) {
+                throw WorkspaceInputError("Paste the full pairing configuration, or enter a server URL and device key.")
+            }
+            if (bundle.optInt("version") != 1) throw WorkspaceInputError("Unsupported pairing configuration.")
+            return parse(bundle.optString("server"), bundle.optString("token"))
         }
         fun parse(server: String, token: String): Connection {
-            val u = URI(server.trim().trimEnd('/'))
-            require(u.scheme == "https" && !u.host.isNullOrBlank() && u.userInfo == null &&
-                    u.query == null && u.fragment == null && (u.path.isNullOrEmpty() || u.path == "/")) {
-                "Enter your HTTPS workspace origin, without a path."
+            val u = try { URI(server.trim().trimEnd('/')) } catch (_: Exception) {
+                throw WorkspaceInputError("Enter your HTTPS workspace origin, without a path.")
             }
-            require(token.matches(Regex("ct_[A-Za-z0-9_-]{43}"))) { "Invalid device key." }
-            return Connection(u.toString().trimEnd('/'), token)
+            if (u.scheme != "https" || u.host.isNullOrBlank() || u.userInfo != null ||
+                    u.query != null || u.fragment != null || !(u.path.isNullOrEmpty() || u.path == "/")) {
+                throw WorkspaceInputError("Enter your HTTPS workspace origin, without a path.")
+            }
+            if (!isDeviceKey(token)) throw WorkspaceInputError("Invalid device key.")
+            return Connection(u.toString().trimEnd('/'), token.trim())
         }
     }
 }
@@ -73,7 +97,7 @@ internal class WorkspaceClient(private val connection: Connection) {
                 c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
-            if (c.responseCode !in 200..299) throw IllegalStateException("Workspace request failed (" + c.responseCode + ")")
+            if (c.responseCode !in 200..299) throw WorkspaceHttpError(c.responseCode)
             if (c.responseCode == 204) return@withContext ""
             c.inputStream.use { stream ->
                 val out = java.io.ByteArrayOutputStream()

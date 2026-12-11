@@ -107,7 +107,7 @@ class WorkspaceActivity : ComponentActivity() {
             scope.launch {
                 busy = true; error = ""
                 while (polling) delay(50)
-                try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "Request failed" }
+                try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = safeWorkspaceError(e) }
                 finally { busy = false }
             }
         }
@@ -162,17 +162,22 @@ class WorkspaceActivity : ComponentActivity() {
                             PairingStep("2", "Settings → Connected AI assistants → Android devices")
                             PairingStep("3", "Copy and paste your pairing configuration")
                             if (!manualPairing) {
-                                OutlinedTextField(pairing, { pairing = it.take(4096) }, label = { Text("Pairing configuration") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(pairing, { pairing = it.take(4096) }, label = { Text("Pairing configuration") }, supportingText = { Text("Paste the full configuration or a device key.") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                             } else {
-                                OutlinedTextField(server, { server = it }, label = { Text("HTTPS server URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(server, { server = it }, label = { Text("HTTPS server URL") }, placeholder = { Text("https://your-workspace.example") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                 OutlinedTextField(token, { token = it }, label = { Text("Device key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                             }
                             Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy, onClick = { run {
+                                if (!manualPairing && Connection.isDeviceKey(pairing)) {
+                                    token = pairing.trim(); pairing = ""; manualPairing = true
+                                    error = "Device key detected. Enter your workspace URL to continue."
+                                    return@run
+                                }
                                 val conn = if (!manualPairing) Connection.fromPairing(pairing) else Connection.parse(server, token)
                                 refresh(WorkspaceClient(conn)); DeviceConnection.save(this@WorkspaceActivity, conn)
                                 token = ""; pairing = ""; connection = conn
                             } }) { Text(if (busy) "Connecting…" else "Connect") }
-                            TextButton(modifier = Modifier.fillMaxWidth(), onClick = { manualPairing = !manualPairing; error = "" }) { Text(if (manualPairing) "Use pairing configuration" else "Enter server and device key manually", style = MaterialTheme.typography.labelMedium) }
+                            TextButton(modifier = Modifier.fillMaxWidth(), onClick = { if (!manualPairing && Connection.isDeviceKey(pairing)) { token = pairing.trim(); pairing = "" }; manualPairing = !manualPairing; error = "" }) { Text(if (manualPairing) "Use pairing configuration" else "Enter server and device key manually", style = MaterialTheme.typography.labelMedium) }
                         }
                     }
                     Text("Private by design · Self-hosted workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
@@ -259,7 +264,7 @@ class WorkspaceActivity : ComponentActivity() {
                                             try {
                                                 client.request("/api/tasks/$evidenceTaskId/sources", "POST", JSONObject().put("source",source.getString("id")).put("ignored",!ignored))
                                                 linkedSources = JSONArray(client.request("/api/tasks/$evidenceTaskId/sources")).objects()
-                                            } catch (e: Exception) { sourceError = e.message ?: "Could not update source" }
+                                            } catch (e: Exception) { sourceError = safeWorkspaceError(e) }
                                         } }) { Text(if (ignored) "Unmute source" else "Mute source") }
                                     }
                                 }
@@ -452,7 +457,7 @@ class WorkspaceActivity : ComponentActivity() {
                         .put("reminderAt", at ?: JSONObject.NULL).put("reminderRepeat", if (reminderRepeat.isEmpty() || at == null) JSONObject.NULL else JSONObject().put("unit", reminderRepeat).put("interval", ri)).put("zone", ZoneId.systemDefault().id)
                     validation = ""
                     onSave(JSONObject().put("title", title.trim()).put("deadline", if (deadline.isBlank()) JSONObject.NULL else deadline).put("priority", priority).put("details", d))
-                } catch (e: Exception) { validation = e.message ?: "Invalid details" }
+                } catch (e: Exception) { validation = "Invalid task details. Check the date, reminder and other fields." }
             }) { Text("Save") } },
             dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Cancel") } })
     }
