@@ -20,6 +20,17 @@ internal object WorkspaceReminders {
     private const val JOB = 7129
     private const val ALARM_JOB = 7130
     private const val CHANNEL = "coneale_workspace_reminders"
+    fun ensureChannel(context: Context) {
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Task reminders", NotificationManager.IMPORTANCE_DEFAULT))
+    }
+    fun testNotification(context: Context) {
+        ensureChannel(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return
+        val intent = PendingIntent.getActivity(context, 0, Intent(context, WorkspaceActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        manager.notify("coneale-test", 1, Notification.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Coneale Tasks").setContentText("Your reminder notifications are enabled.").setContentIntent(intent).setAutoCancel(true).build())
+    }
     fun schedule(context: Context) {
         val scheduler = context.getSystemService(JobScheduler::class.java)
         if (scheduler.getPendingJob(JOB) != null) return

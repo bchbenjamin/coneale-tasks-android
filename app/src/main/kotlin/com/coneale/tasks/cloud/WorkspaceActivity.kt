@@ -46,7 +46,15 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 class WorkspaceActivity : ComponentActivity() {
-    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private var permissionRevision by mutableIntStateOf(0)
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { permissionRevision++ }
+    override fun onResume() { super.onResume(); permissionRevision++ }
+    private fun requestReminderPermission() {
+        WorkspaceReminders.ensureChannel(this)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -121,6 +129,12 @@ class WorkspaceActivity : ComponentActivity() {
         LaunchedEffect(connection) {
             val conn = connection ?: return@LaunchedEffect
             val c = WorkspaceClient(conn)
+            WorkspaceReminders.ensureChannel(this@WorkspaceActivity)
+            val prefs = getSharedPreferences("coneale_notification_setup", MODE_PRIVATE)
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !prefs.getBoolean("asked",false)) {
+                prefs.edit().putBoolean("asked",true).apply()
+                requestReminderPermission()
+            }
             WorkspaceReminders.schedule(this@WorkspaceActivity)
             while (isActive) {
                 // Refresh all server task data, including changes made by the web or an MCP assistant.
@@ -136,13 +150,15 @@ class WorkspaceActivity : ComponentActivity() {
                 delay(15000)
             }
         }
+        androidx.activity.compose.BackHandler(enabled = settingsOpen) { settingsOpen = false }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TopAppBar(
                 title = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(painterResource(R.drawable.coneale_tasks_mark), contentDescription = null, modifier = Modifier.size(32.dp))
-                    Text("Coneale Tasks", style = MaterialTheme.typography.titleLarge)
+                    Text(if (settingsOpen) "Settings" else "Coneale Tasks", style = MaterialTheme.typography.titleLarge)
                 } },
-                actions = { if (client != null) IconButton(onClick = { settingsOpen = true }) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings") } },
+                navigationIcon = { if (settingsOpen) IconButton(onClick = { settingsOpen = false }) { Text("‹", style = MaterialTheme.typography.headlineMedium) } },
+                actions = { if (client != null && !settingsOpen) IconButton(onClick = { settingsOpen = true }) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings") } },
                 windowInsets = WindowInsets(0,0,0,0),
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
@@ -202,6 +218,25 @@ class WorkspaceActivity : ComponentActivity() {
                     Text("Private by design · Self-hosted workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://tasks.coneale.bchbenjamin.in/docs/#android"))) }) { Text("Pairing help") }
                 }
+            } else if (client != null && settingsOpen && !updateRequired) {
+                val revision = permissionRevision
+                val notificationEnabled = remember(revision) { getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() }
+                val exactEnabled = remember(revision) { Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }
+                NativeSettings(client, connection!!.server, labelsAvailable, busy, notificationEnabled, exactEnabled,
+                    onNotifications = { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) requestReminderPermission()
+                        else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) },
+                    onExact = { if (Build.VERSION.SDK_INT >= 31) startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + packageName))) },
+                    onTest = { WorkspaceReminders.testNotification(this@WorkspaceActivity) },
+                    onRefresh = { run { refresh(client) } },
+                    onAddLabel = { value -> run { client.request("/api/organization/lists","POST",JSONObject().put("name",value)); refresh(client) } },
+                    onRenameLabel = { label -> labelTarget = label; labelDraft = label; labelAction = "rename"; settingsOpen = false },
+                    onRemoveLabel = { label -> labelTarget = label; labelAction = "remove"; settingsOpen = false },
+                    onDisconnect = {
+                            DeviceConnection.clear(this@WorkspaceActivity); WorkspaceReminders.cancel(this@WorkspaceActivity)
+                            tasks = emptyList(); lists = emptyList(); details = JSONObject(); reminders = emptyList(); lastTaskSync = null; syncWarning = ""; syncMessage = ""
+                            connection = null; error = ""; updateRequired = false; updateRecommended = false; updateDismissed = false; listId = ""; status = "PENDING"; settingsOpen = false
+
+                    })
             } else if (client != null && !updateRequired) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(when(status) { "VERIFY" -> "AI review"; "COMPLETED" -> "Completed"; else -> if (viewFilter == "All") "Inbox" else viewFilter }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -215,39 +250,6 @@ class WorkspaceActivity : ComponentActivity() {
                         catch (e: Exception) { syncMessage = ""; throw e }
                     } }) { Text("Sync messages") }
                 }
-                if (settingsOpen) AlertDialog(onDismissRequest = { settingsOpen = false },
-                    title = { Text("Workspace settings") },
-                    text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Connected to " + connection?.server, style = MaterialTheme.typography.bodySmall)
-                        Text("Open the full web workspace for synchronization, AI provider, accounts, task memory, and updates. Your saved workspace URL is used automatically.")
-                        OutlinedButton(onClick = {
-                            connection?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it.server + "/#/settings"))) }
-                        }) { Text("Open workspace settings") }
-                        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            OutlinedButton(onClick = { notifications.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Enable reminders") }
-                        }
-                        if (Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) {
-                            OutlinedButton(onClick = { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + packageName))) }) { Text("Allow precise reminders") }
-                            Text("Without this permission Android may delay reminders.", style = MaterialTheme.typography.bodySmall)
-                        }
-                        OutlinedTextField(newList, { newList = it.take(60) }, label = { Text("New label") }, singleLine = true)
-                        Button(enabled = !busy && newList.isNotBlank(), onClick = { run {
-                            client.request("/api/organization/lists", "POST", JSONObject().put("name", newList.trim()))
-                            newList = ""; refresh(client)
-                        } }) { Text("Add label") }
-                        labelsAvailable.forEach { label ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(label, Modifier.weight(1f))
-                                TextButton(onClick = { labelTarget = label; labelDraft = label; labelAction = "rename"; settingsOpen = false }) { Text("Rename") }
-                                TextButton(onClick = { labelTarget = label; labelAction = "remove"; settingsOpen = false }) { Text("Remove") }
-                            }
-                        }
-                        TextButton(enabled = !busy, onClick = {
-                            DeviceConnection.clear(this@WorkspaceActivity); WorkspaceReminders.cancel(this@WorkspaceActivity)
-                            tasks = emptyList(); lists = emptyList(); details = JSONObject(); reminders = emptyList(); lastTaskSync = null; syncWarning = ""; syncMessage = ""
-                            connection = null; error = ""; updateRequired = false; updateRecommended = false; updateDismissed = false; listId = ""; status = "PENDING"; settingsOpen = false
-                        }) { Text("Disconnect device") }
-                    } }, confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } })
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("All", "LOW", "NORMAL", "HIGH").forEach { p -> FilterChip(priorityFilter == p, { priorityFilter = p }, label = { Text(if (p == "All") "All priorities" else p.lowercase()) }) }
                 }

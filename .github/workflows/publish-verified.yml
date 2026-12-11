@@ -48,11 +48,11 @@ jobs:
           sha256sum -c SHA256SUMS
           unzip -tq Coneale-Tasks-v0.1.0.apk
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$sha"
-          tag=v0.1.0-preview.10
+          tag=v0.1.0-preview.11
           if gh release view "$tag" >/dev/null 2>&1; then
             test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
           else
-            gh release create "$tag" --target "$sha" --prerelease --title 'Coneale Tasks Android 0.1.0 preview 10' --notes 'Material 3 Monet dynamic colours, visible URL and device key pairing, and backend-controlled compatibility notices, shared tasks, labels, recurring reminders, synchronization and source muting. Package com.coneale.tasks. Requires compatible server. Verify SHA256SUMS; a different signing certificate requires clean installation and pairing.' Coneale-Tasks-v0.1.0.apk SHA256SUMS
+            gh release create "$tag" --target "$sha" --prerelease --title 'Coneale Tasks Android 0.1.0 preview 11' --notes 'Material 3 Monet dynamic colours, visible URL and device key pairing, and backend-controlled compatibility notices, shared tasks, labels, recurring reminders, synchronization and source muting. Package com.coneale.tasks. Requires compatible server. Verify SHA256SUMS; a different signing certificate requires clean installation and pairing.' Coneale-Tasks-v0.1.0.apk SHA256SUMS
           fi
           gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx Coneale-Tasks-v0.1.0.apk
           gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx SHA256SUMS
