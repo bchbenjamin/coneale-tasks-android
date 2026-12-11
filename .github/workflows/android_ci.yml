@@ -58,38 +58,40 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Write sign info
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'Super12138/VerveDo'
+      - name: Configure release signing if available
+        if: github.event_name != 'pull_request'
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -z "${{ secrets.SIGNING_KEY }}" ]; then
-            echo releaseStorePassword='${{ secrets.KEY_STORE_PASSWORD }}' >> gradle.properties
-            echo releaseKeyAlias='${{ secrets.ALIAS }}' >> gradle.properties
-            echo releaseKeyPassword='${{ secrets.KEY_PASSWORD }}' >> gradle.properties
-            echo releaseStoreFile='${{ github.workspace }}/key.jks' >> gradle.properties
-            echo ${{ secrets.SIGNING_KEY }} | base64 --decode > ${{ github.workspace }}/key.jks
+          if [ -n "$SIGNING_KEY" ]; then
+            umask 077
+            printf '%s' "$SIGNING_KEY" | base64 --decode > "$RUNNER_TEMP/coneale-release.jks"
+            printf 'releaseStoreFile=%s\nreleaseStorePassword=%s\nreleaseKeyAlias=%s\nreleaseKeyPassword=%s\n' "$RUNNER_TEMP/coneale-release.jks" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" >> gradle.properties
+          else
+            echo "No persistent signing key configured; using existing debug signing fallback."
           fi
 
       - name: Build with Gradle
         run: ./gradlew assembleRelease
 
       - name: Upload APK
-        if: success() && github.event_name != 'pull_request' && github.repository == 'Super12138/VerveDo'
+        if: success() && github.event_name != 'pull_request' && github.repository == 'bchbenjamin/coneale-tasks-android'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: Release
           path: ${{ github.workspace }}/app/build/outputs/apk/release
 
       - name: Upload mappings
-        if: success() && github.event_name != 'pull_request' && github.repository == 'Super12138/VerveDo'
+        if: success() && github.event_name != 'pull_request' && github.repository == 'bchbenjamin/coneale-tasks-android'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: Mappings
           path: ${{ github.workspace }}/app/build/outputs/mapping/release
 
-      - name: Publish Coneale Tasks Android release
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'bchbenjamin/coneale-tasks-android'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Validate release APK
         shell: bash
         run: |
           set -euo pipefail
@@ -100,8 +102,11 @@ jobs:
           badging=$("$aapt" dump badging "$apk")
           printf '%s\n' "$badging" | grep -F "package: name='com.coneale.tasks'"
           printf '%s\n' "$badging" | grep -F "launchable-activity: name='com.coneale.tasks.cloud.WorkspaceActivity'"
-          cp "$apk" Coneale-Tasks-v0.1.0.apk
-          sha256sum Coneale-Tasks-v0.1.0.apk > SHA256SUMS
-          tag=v0.1.0
-          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already published; preserving immutable assets."; exit 0; fi
-          gh release create "$tag" --target "$GITHUB_SHA" --latest --title "Coneale Tasks Android 0.1.0" --notes "Native Material 3 workspace with system light/dark themes, server-synced tasks, labels, evidence and source muting, manual sync, recurring reminders and notifications. Package com.coneale.tasks. Requires compatible backend. Preview signing fallback applies if no release keystore is configured; verify checksums." Coneale-Tasks-v0.1.0.apk SHA256SUMS
+          mkdir -p verified-release
+          cp "$apk" verified-release/Coneale-Tasks-v0.1.0.apk
+          (cd verified-release && sha256sum Coneale-Tasks-v0.1.0.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coneale-verified-release
+          path: verified-release/
+          if-no-files-found: error

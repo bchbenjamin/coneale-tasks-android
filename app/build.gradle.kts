@@ -3,15 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ksp)
-    alias(libs.plugins.aboutlibraries)
-    alias(libs.plugins.android.room3)
 }
 
-room3 {
-    schemaDirectory("$projectDir/schemas")
-}
 
 // 配置版本信息
 /* val commitHash by lazy { "git rev-parse --short HEAD".exec()}
@@ -92,11 +85,6 @@ kotlin {
     }
 }
 
-aboutLibraries {
-    collect {
-        configPath = file("$projectDir/licences")
-    }
-}
 
 dependencies {
 
@@ -104,12 +92,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-    implementation(libs.androidx.compose.runtime.livedata)
-    implementation(libs.androidx.datastore.preferences)
-    implementation(libs.androidx.glance.appwidget)
-    implementation(libs.androidx.glance.material3)
     // Compose
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
@@ -119,36 +101,10 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation(libs.androidx.material3.windowsizeclass)
-    implementation(libs.androidx.material3.adaptive)
-    implementation(libs.androidx.navigation3.runtime)
-    implementation(libs.androidx.navigation3.ui)
-    // About Libraries
-    implementation(libs.aboutlibraries.core)
-    implementation(libs.aboutlibraries.compose)
-    // M3 Color
-    implementation(libs.kyant0.m3color)
-    // Capsule
     // implementation(libs.kyant0.capsule)
-    // Konfetti
-    implementation(libs.nl.dionsegijn.konfetti.compose)
     // Kotlin
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.datetime)
-    // Room
-    implementation(libs.androidx.room3.runtime)
-    ksp(libs.androidx.room3.compiler)
-    // Koin
-    implementation(platform(libs.koin.bom))
-    implementation(libs.koin.android)
-    implementation(libs.koin.compose)
-    implementation(libs.koin.compose.viewmodel)
-    // Kotlin Csv
-    implementation(libs.jsoizo.kotlin.csv)
-    // Timber
-    implementation(libs.com.jakewharton.timber)
     // Test
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
