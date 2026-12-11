@@ -222,7 +222,7 @@ class WorkspaceActivity : ComponentActivity() {
                 val revision = permissionRevision
                 val notificationEnabled = remember(revision) { getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled() }
                 val exactEnabled = remember(revision) { Build.VERSION.SDK_INT < 31 || getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }
-                NativeSettings(client, connection!!.server, labelsAvailable, busy, notificationEnabled, exactEnabled,
+                NativeSettings(client, connection!!.server, labelsAvailable, busy, notificationEnabled = notificationEnabled, exactEnabled = exactEnabled,
                     onNotifications = { if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) requestReminderPermission()
                         else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) },
                     onExact = { if (Build.VERSION.SDK_INT >= 31) startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + packageName))) },
