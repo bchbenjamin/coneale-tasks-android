@@ -10,7 +10,7 @@ Download the APK from [Releases](https://github.com/bchbenjamin/coneale-tasks-an
 
 - Inbox, My Day, Important, Planned, AI review and Completed views.
 - Create, edit, delete and complete tasks; manage labels, priority, notes and subtasks.
-- Inspect linked message evidence and review AI-proposed completions.
+- Inspect linked message evidence, mute or unmute the originating conversation directly, and review AI-proposed completions. Muting applies to Coneale Tasks processing, not notifications in the originating messaging app.
 - Refresh tasks and request message synchronization on the server.
 - Set one-time and recurring reminders independently of task recurrence.
 - Enable Android notifications and optionally precise alarms. Background delivery depends on connectivity, battery policies and the server version.

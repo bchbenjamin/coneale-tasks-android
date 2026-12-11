@@ -80,6 +80,9 @@ class WorkspaceActivity : ComponentActivity() {
         var viewFilter by remember { mutableStateOf("All") }
         var deleting by remember { mutableStateOf<JSONObject?>(null) }
         var evidence by remember { mutableStateOf<List<JSONObject>?>(null) }
+        var evidenceTaskId by remember { mutableStateOf("") }
+        var linkedSources by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+        var sourceError by remember { mutableStateOf("") }
         var labelAction by remember { mutableStateOf("") }
         var labelTarget by remember { mutableStateOf("") }
         var labelDraft by remember { mutableStateOf("") }
@@ -237,6 +240,27 @@ class WorkspaceActivity : ComponentActivity() {
                     } }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }) }
                 evidence?.let { entries -> AlertDialog(onDismissRequest = { evidence = null }, title = { Text("Source evidence") },
                     text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (linkedSources.isNotEmpty()) {
+                            Text("Linked conversations", style = MaterialTheme.typography.titleMedium)
+                            linkedSources.forEach { source ->
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(source.getString("label"), style = MaterialTheme.typography.titleSmall)
+                                        val ignored = source.optBoolean("ignored")
+                                        Text(source.optString("platform") + " · " + if (ignored) "Muted in Coneale Tasks" else if (source.optBoolean("excluded")) "Excluded by source settings" else "Included in task processing", style = MaterialTheme.typography.bodySmall)
+                                        OutlinedButton(enabled = !busy, onClick = { run {
+                                            sourceError = ""
+                                            try {
+                                                client.request("/api/tasks/$evidenceTaskId/sources", "POST", JSONObject().put("source",source.getString("id")).put("ignored",!ignored))
+                                                linkedSources = JSONArray(client.request("/api/tasks/$evidenceTaskId/sources")).objects()
+                                            } catch (e: Exception) { sourceError = e.message ?: "Could not update source" }
+                                        } }) { Text(if (ignored) "Unmute source" else "Mute source") }
+                                    }
+                                }
+                            }
+                            Text("Muted conversations are excluded from task extraction and connected assistants. Existing tasks stay intact. Messaging app notifications are unaffected.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (sourceError.isNotBlank()) Text(sourceError, color = MaterialTheme.colorScheme.error)
                         if (entries.isEmpty()) Text("No linked message evidence.")
                         entries.forEach { entry ->
                             Text(if (entry.optBoolean("outgoing")) "You (sent)" else entry.optString("senderName").ifBlank { "Incoming message" }, style = MaterialTheme.typography.titleSmall)
@@ -284,7 +308,14 @@ class WorkspaceActivity : ComponentActivity() {
                             d.optJSONArray("subtasks")?.objects()?.let { steps -> if (steps.isNotEmpty()) Text("${steps.count { it.optBoolean("done") }}/${steps.size} steps") }
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TextButton(onClick = { editing = t; editOpen = true }) { Text("Details") }
-                                TextButton(enabled = !busy, onClick = { run { evidence = JSONArray(client.request("/api/tasks/" + t.taskId() + "/citations")).objects() } }) { Text("Source") }
+                                TextButton(enabled = !busy, onClick = { run {
+                                    evidenceTaskId = t.taskId()
+                                    sourceError = ""
+                                    linkedSources = emptyList()
+                                    evidence = JSONArray(client.request("/api/tasks/$evidenceTaskId/citations")).objects()
+                                    try { linkedSources = JSONArray(client.request("/api/tasks/$evidenceTaskId/sources")).objects() }
+                                    catch (e: Exception) { sourceError = "Source controls unavailable on this workspace version." }
+                                } }) { Text("Source") }
                                 if (status != "COMPLETED") Button(enabled = !busy, onClick = { run {
                                     client.request("/api/tasks/" + t.taskId() + "/transition", "POST", JSONObject().put("from", status).put("to", "COMPLETED")); refresh(client)
                                 } }) { Text(if (status == "PENDING") "Mark completed" else "Yes, Completed") }

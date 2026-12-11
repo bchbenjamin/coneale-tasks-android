@@ -41,8 +41,8 @@ android {
         applicationId = "com.coneale.tasks"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1356
-        versionName = "0.1.0-preview.6"
+        versionCode = 1357
+        versionName = "0.1.0-preview.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
