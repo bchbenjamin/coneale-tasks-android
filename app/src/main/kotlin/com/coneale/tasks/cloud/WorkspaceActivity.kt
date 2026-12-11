@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,9 +50,10 @@ class WorkspaceActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        enableEdgeToEdge()
         setContent { ConealeTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { Workspace() } } }
     }
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable private fun Workspace() {
         val scope = rememberCoroutineScope()
         var connection by remember { mutableStateOf(DeviceConnection.read(this)) }
@@ -128,14 +130,18 @@ class WorkspaceActivity : ComponentActivity() {
             }
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.coneale_tasks_mark), contentDescription = null, modifier = Modifier.size(32.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("Coneale Tasks", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                if (client != null) TextButton(onClick = { settingsOpen = true }) { Text("Settings") }
+            TopAppBar(
+                title = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(painterResource(R.drawable.coneale_tasks_mark), contentDescription = null, modifier = Modifier.size(32.dp))
+                    Text("Coneale Tasks", style = MaterialTheme.typography.titleLarge)
+                } },
+                actions = { if (client != null) IconButton(onClick = { settingsOpen = true }) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings") } },
+                windowInsets = WindowInsets(0,0,0,0),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+            )
+            if (error.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                Text(error, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (syncMessage.isNotBlank()) Text(syncMessage, style = MaterialTheme.typography.bodySmall)
             if (syncWarning.isNotBlank()) Text(syncWarning, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -146,7 +152,7 @@ class WorkspaceActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Spacer(Modifier.height(12.dp))
-                    Text("Your commitments,\nin one place.", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    Text("Connect your\nworkspace", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
                     Text("Connect your workspace to bring your tasks, conversations and reminders together.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -175,10 +181,10 @@ class WorkspaceActivity : ComponentActivity() {
             } else if (client != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(when(status) { "VERIFY" -> "AI review"; "COMPLETED" -> "Completed"; else -> if (viewFilter == "All") "Inbox" else viewFilter }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Button(enabled = !busy, onClick = { editing = null; editOpen = true }) { Text("+ Task") }
+                    ExtendedFloatingActionButton(onClick = { if (!busy) { editing = null; editOpen = true } }, icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) }, text = { Text("Task") }, elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(modifier = Modifier.weight(1f), enabled = !busy, onClick = { run { refresh(client) } }) { Text("Refresh tasks") }
+                    FilledTonalButton(modifier = Modifier.weight(1f), enabled = !busy, onClick = { run { refresh(client) } }) { Text("Refresh") }
                     OutlinedButton(modifier = Modifier.weight(1f), enabled = !busy, onClick = { run {
                         syncMessage = "Synchronizing messages…"
                         try { val result = JSONObject(client.sync()); refresh(client); syncMessage = if (result.optBoolean("busy")) "Message synchronization already running." else "${result.optInt("accepted")} messages accepted · ${result.optInt("failed")} failed batches" }
@@ -221,7 +227,7 @@ class WorkspaceActivity : ComponentActivity() {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("All", "LOW", "NORMAL", "HIGH").forEach { p -> FilterChip(priorityFilter == p, { priorityFilter = p }, label = { Text(if (p == "All") "All priorities" else p.lowercase()) }) }
                 }
-                OutlinedTextField(search, { search = it }, label = { Text("Search tasks") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(search, { search = it }, placeholder = { Text("Search tasks") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = "Search") }, singleLine = true, shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth())
                 if (labelAction.isNotEmpty()) AlertDialog(onDismissRequest = { if (!busy) labelAction = "" },
                     title = { Text(if (labelAction == "rename") "Rename label" else "Remove label?") },
                     text = { if (labelAction == "rename") OutlinedTextField(labelDraft, { labelDraft = it.take(60) }, singleLine = true, label = { Text("Label name") }) else Text("Remove $labelTarget? Your tasks will remain.") },
@@ -295,9 +301,20 @@ class WorkspaceActivity : ComponentActivity() {
                     }
                     items(tasks.filter { t -> t.getString("status") == status && (listId.isEmpty() || labelsFor(details.optJSONObject(t.taskId()) ?: JSONObject()).contains(listId)) && (priorityFilter == "All" || t.optString("priority") == priorityFilter) && t.getString("title").contains(search, ignoreCase = true) && (viewFilter != "My Day" || t.stringOrNull("deadline") == LocalDate.now().toString()) && (viewFilter != "Important" || t.optString("priority") == "HIGH") && (viewFilter != "Planned" || t.stringOrNull("deadline") != null) }, key = { it.taskId() }) { t ->
                         val d = details.optJSONObject(t.taskId()) ?: JSONObject()
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) { Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(t.getString("title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(listOfNotNull(t.getString("priority").takeIf { it != "NORMAL" }, t.stringOrNull("deadline")?.let { "Due " + it }).joinToString(" · "))
+                        ElevatedCard(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) { Column(Modifier.padding(horizontal=12.dp, vertical=8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            var expanded by remember(t.taskId()) { mutableStateOf(false) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = status == "COMPLETED", enabled = !busy && status != "COMPLETED" && status != "VERIFY", onCheckedChange = { if (it) run {
+                                    client.request("/api/tasks/" + t.taskId() + "/transition", "POST", JSONObject().put("from", status).put("to", "COMPLETED")); refresh(client)
+                                } })
+                                Column(Modifier.weight(1f).clickable { expanded = !expanded }.padding(vertical=8.dp)) {
+                                    Text(t.getString("title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                                    val meta = listOfNotNull(t.getString("priority").takeIf { it != "NORMAL" }, t.stringOrNull("deadline")?.let { "Due " + it }).joinToString(" · ")
+                                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Less" else "More") }
+                            }
+                            if (expanded || status == "VERIFY") {
                             d.optString("description").takeIf { it.isNotBlank() }?.let { Text(it.substringBefore("\n\nSource: ").take(240), style = MaterialTheme.typography.bodySmall) }
                             if (d.has("repeat") && !d.isNull("repeat")) Text("Repeating task")
                             d.stringOrNull("reminderAt")?.let { at ->
@@ -316,13 +333,14 @@ class WorkspaceActivity : ComponentActivity() {
                                     try { linkedSources = JSONArray(client.request("/api/tasks/$evidenceTaskId/sources")).objects() }
                                     catch (e: Exception) { sourceError = "Source controls unavailable on this workspace version." }
                                 } }) { Text("Source") }
-                                if (status != "COMPLETED") Button(enabled = !busy, onClick = { run {
+                                if (status == "VERIFY") Button(enabled = !busy, onClick = { run {
                                     client.request("/api/tasks/" + t.taskId() + "/transition", "POST", JSONObject().put("from", status).put("to", "COMPLETED")); refresh(client)
                                 } }) { Text(if (status == "PENDING") "Mark completed" else "Yes, Completed") }
                                 if (status == "VERIFY") TextButton(enabled = !busy, onClick = { run {
                                     client.request("/api/tasks/" + t.taskId() + "/transition", "POST", JSONObject().put("from", "VERIFY").put("to", "PENDING")); refresh(client)
                                 } }) { Text("Not done") }
                                 TextButton(enabled = !busy, onClick = { deleting = t }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                            }
                             }
                         } }
                     }

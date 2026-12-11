@@ -1,26 +1,24 @@
 # Coneale Tasks for Android
 
-Native companion to the self-hosted [Coneale Tasks](https://tasks.coneale.bchbenjamin.in/) workspace.
+Native Material 3 companion to the self-hosted [Coneale Tasks](https://tasks.coneale.bchbenjamin.in/) workspace. Android application ID: com.coneale.tasks.
 
-## Install and connect
+## Install
 
-Download the APK from [Releases](https://github.com/bchbenjamin/coneale-tasks-android/releases). Open Coneale Tasks, then paste the pairing configuration from your web workspace under Settings → Connected AI assistants → Android devices. The manual HTTPS workspace URL and device key option is also available. Keep the device key private.
+Download the [current release](https://github.com/bchbenjamin/coneale-tasks-android/releases/latest), verify SHA256SUMS, and install. Pair using the configuration in web Settings → Connected AI assistants → Android devices. This includes the server URL and device key; no separate AI provider key is required. Earlier application IDs or different signing certificates require a clean installation and pairing. Server-side data is unaffected.
 
-## Workspace features
+## Features
 
-- Inbox, My Day, Important, Planned, AI review and Completed views.
-- Create, edit, delete and complete tasks; manage labels, priority, notes and subtasks.
-- Inspect linked message evidence, mute or unmute the originating conversation directly, and review AI-proposed completions. Muting applies to Coneale Tasks processing, not notifications in the originating messaging app.
-- Refresh tasks and request message synchronization on the server.
-- Set one-time and recurring reminders independently of task recurrence.
-- Enable Android notifications and optionally precise alarms. Background delivery depends on connectivity, battery policies and the server version.
+- Native Material 3 components with system light/dark themes and Coneale branding.
+- Inbox, My Day, Important, Planned, AI review and Completed; create, edit, search, complete and delete tasks.
+- Labels, priorities, deadlines, descriptions, notes, subtasks, task recurrence and separate date/time recurring reminders.
+- Original message evidence and per-conversation mute/unmute; shared server-side source policy.
+- Periodic task refresh and manual Beeper sync; notifications with Android permission, precise alarm access and connectivity as applicable.
+- Web administration link for provider settings, OAuth/MCP, task memory, accounts and updates.
 
-The Android client uses the existing workspace and its AI configuration. It does not require a second AI API key. See the [documentation](https://tasks.coneale.bchbenjamin.in/docs/#android) for setup and compatibility.
+See [documentation](https://tasks.coneale.bchbenjamin.in/docs/#android). AI assistants and the configured API share the same server; the mobile app is not a separate AI engine.
 
-## Build
+## Build and license
 
-`./gradlew :app:assembleDebug` or `./gradlew :app:assembleRelease`. Preview builds may be signed with a debug certificate; upgrading across different certificates requires a clean installation.
+JDK 25, Android SDK and Gradle wrapper. Run ./gradlew :app:assembleRelease; instrumentation checks run with :app:connectedDebugAndroidTest. Release signing must use the owner's persistent release keystore for reliable upgrades; existing preview-signing fallback is not a production signing strategy.
 
-## License and upstream attribution
-
-This project is derived from [VerveDo](https://github.com/Super12138/VerveDo), by Super12138 and contributors, and retains its GPL-3.0-only license. See [LICENSE](LICENSE) and repository history. The Android application ID and namespace are com.coneale.tasks. Preview 6 and later install separately from earlier previews; pair the new app with the same workspace. Existing server-side tasks, labels, reminders and AI configuration are retained. The Coneale workspace is the only launcher activity.
+Derived from [VerveDo](https://github.com/Super12138/VerveDo), by Super12138 and contributors. GPL-3.0-only; see LICENSE and repository history. The Coneale workspace is the sole launcher.

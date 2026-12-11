@@ -86,7 +86,7 @@ jobs:
           name: Mappings
           path: ${{ github.workspace }}/app/build/outputs/mapping/release
 
-      - name: Publish Coneale Tasks Android preview
+      - name: Publish Coneale Tasks Android release
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'bchbenjamin/coneale-tasks-android'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -100,8 +100,8 @@ jobs:
           badging=$("$aapt" dump badging "$apk")
           printf '%s\n' "$badging" | grep -F "package: name='com.coneale.tasks'"
           printf '%s\n' "$badging" | grep -F "launchable-activity: name='com.coneale.tasks.cloud.WorkspaceActivity'"
-          cp "$apk" Coneale-Tasks-v0.1.0-preview.7.apk
-          sha256sum Coneale-Tasks-v0.1.0-preview.7.apk > SHA256SUMS
-          tag=v0.1.0-preview.7
-          if gh release view "$tag" >/dev/null 2>&1; then echo "Preview already published; preserving immutable assets."; exit 0; fi
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Coneale Tasks Android preview 7" --notes "Mute or unmute linked conversations directly from task source evidence. Uses the shared server exclusion policy. Requires updated backend. Application ID com.coneale.tasks. Requires compatible server. Preview signing; device notification permissions and exact-alarm access may be required." Coneale-Tasks-v0.1.0-preview.7.apk SHA256SUMS
+          cp "$apk" Coneale-Tasks-v0.1.0.apk
+          sha256sum Coneale-Tasks-v0.1.0.apk > SHA256SUMS
+          tag=v0.1.0
+          if gh release view "$tag" >/dev/null 2>&1; then echo "Release already published; preserving immutable assets."; exit 0; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --latest --title "Coneale Tasks Android 0.1.0" --notes "Native Material 3 workspace with system light/dark themes, server-synced tasks, labels, evidence and source muting, manual sync, recurring reminders and notifications. Package com.coneale.tasks. Requires compatible backend. Preview signing fallback applies if no release keystore is configured; verify checksums." Coneale-Tasks-v0.1.0.apk SHA256SUMS
