@@ -20,6 +20,22 @@ class WorkspaceInstrumentedTest {
     val compose = createAndroidComposeRule<WorkspaceActivity>()
 
     @Test
+    fun notificationCanActuallyBePosted() {
+        val activity=compose.activity
+        val instrumentation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        if(android.os.Build.VERSION.SDK_INT>=33){
+            instrumentation.uiAutomation.grantRuntimePermission(activity.packageName,android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val manager=activity.getSystemService(android.app.NotificationManager::class.java)
+        try {
+            org.junit.Assert.assertTrue(com.coneale.tasks.cloud.WorkspaceReminders.canNotify(activity))
+            com.coneale.tasks.cloud.WorkspaceReminders.testNotification(activity)
+            compose.waitUntil(5000){manager.activeNotifications.any{it.tag=="coneale-test"}}
+            org.junit.Assert.assertTrue(manager.activeNotifications.any{it.tag=="coneale-test"})
+        } finally { manager.cancel("coneale-test",1) }
+    }
+
+    @Test
     fun launcherIsConealeWorkspace() {
         val activity = compose.activity
         org.junit.Assert.assertEquals("com.coneale.tasks", activity.packageName)

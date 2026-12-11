@@ -23,10 +23,16 @@ internal object WorkspaceReminders {
     fun ensureChannel(context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Task reminders", NotificationManager.IMPORTANCE_DEFAULT))
     }
+    fun canNotify(context: Context): Boolean {
+        ensureChannel(context)
+        val manager=context.getSystemService(NotificationManager::class.java)
+        return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE &&
+            (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+    }
     fun testNotification(context: Context) {
         ensureChannel(context)
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (!manager.areNotificationsEnabled()) return
+        if (!canNotify(context)) return
         val intent = PendingIntent.getActivity(context, 0, Intent(context, WorkspaceActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         manager.notify("coneale-test", 1, Notification.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Coneale Tasks").setContentText("Your reminder notifications are enabled.").setContentIntent(intent).setAutoCancel(true).build())
@@ -68,7 +74,7 @@ internal object WorkspaceReminders {
     suspend fun check(context: Context, connection: Connection) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (!manager.areNotificationsEnabled()) return
+        if (!canNotify(context)) return
         val client = WorkspaceClient(connection)
         val rows = client.reminders()
         // A disconnect or re-pair while the request was in flight must discard its result.
