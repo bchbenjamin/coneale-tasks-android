@@ -78,12 +78,12 @@ import org.json.JSONObject
     }
     "Conversations" -> { filters?.let{f->listOf("excludeMuted" to "Exclude muted conversations","excludeLowPriority" to "Exclude low-priority conversations").forEach{(key,title)->ListItem(headlineContent={Text(title)},trailingContent={Switch(checked=f.optBoolean(key),enabled=!busy,onCheckedChange={v->work{client.request("/api/sources/filters","PUT",JSONObject(f.toString()).put(key,v));filters=JSONObject(client.request("/api/sources/filters"))}})})};Text("These filters apply to automatic extraction and MCP.",style=MaterialTheme.typography.bodySmall)}
      if(accounts.isNotEmpty()){Text("Connected accounts",style=MaterialTheme.typography.titleMedium)
-      accounts.forEach { a->ListItem(headlineContent={Text(a.optString("platform"))},supportingContent={Text(if(a.optBoolean("excluded"))"Excluded" else "Included")},trailingContent={Switch(checked=!a.optBoolean("excluded"),enabled=!busy,onCheckedChange={v->work{client.request("/api/sources/accounts","PATCH",JSONObject().put("id",a.optString("id")).put("ignored",!v));accounts=org.json.JSONArray(client.request("/api/sources/accounts")).objects()}})})}}
+      accounts.forEach { a->ListItem(headlineContent={Text(a.optString("platform"))},supportingContent={Text(if(a.optBoolean("excluded"))"Excluded" else "Included")},trailingContent={Switch(checked=!a.optBoolean("excluded"),enabled=!busy,onCheckedChange={v->work{client.request("/api/sources/accounts","POST",JSONObject().put("id",a.optString("id")).put("ignored",!v));accounts=org.json.JSONArray(client.request("/api/sources/accounts")).objects()}})})}}
      Text("Conversations",style=MaterialTheme.typography.titleMedium)
      OutlinedTextField(search,{search=it;pageIndex=0},singleLine=true,modifier=Modifier.fillMaxWidth(),label={Text("Search conversations")})
      val matches=conversations.filter{(it.optString("label")+" "+it.optString("platform")).contains(search,ignoreCase=true)}
      matches.drop(pageIndex*30).take(30).forEach { chat->ListItem(headlineContent={Text(chat.optString("label"))},supportingContent={Text(chat.optString("platform")+" · "+if(chat.optBoolean("ignored"))"Muted" else if(chat.optBoolean("excluded"))"Excluded by policy" else "Included")},trailingContent={Switch(checked=!chat.optBoolean("ignored"),enabled=!busy,onCheckedChange={v->work{
-      client.request("/api/sources","PATCH",JSONObject().put("id",chat.optString("id")).put("ignored",!v))
+      client.request("/api/sources","POST",JSONObject().put("id",chat.optString("id")).put("ignored",!v))
       conversations=conversations.map{if(it.optString("id")==chat.optString("id"))JSONObject(it.toString()).put("ignored",!v) else it}
      }})})}
      Row(verticalAlignment=Alignment.CenterVertically){TextButton(enabled=pageIndex>0,onClick={pageIndex--}){Text("Previous")};Text("${matches.size} chats",Modifier.weight(1f));TextButton(enabled=(pageIndex+1)*30<matches.size,onClick={pageIndex++}){Text("Next")}}
