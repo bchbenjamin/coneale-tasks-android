@@ -1,0 +1,63 @@
+name: Publish verified Android release
+on:
+  workflow_run:
+    workflows: ["Android CI", "Coneale cloud workspace"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: verified-android-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'bchbenjamin/coneale-tasks-android'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check both workflows at current main revision
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [[ "${{ github.event_name }}" == "workflow_run" && "${{ github.event.workflow_run.head_sha }}" != "$sha" ]]; then
+            echo "Superseded workflow; skip."
+            exit 0
+          fi
+          build=$(gh api "repos/$GH_REPO/actions/workflows/android_ci.yml/runs?head_sha=$sha&branch=main&status=success" --jq '.workflow_runs[0].id // empty')
+          emulator=$(gh api "repos/$GH_REPO/actions/workflows/coneale-cloud-ci.yml/runs?head_sha=$sha&branch=main&status=success" --jq '.workflow_runs[0].id // empty')
+          if [[ -z "$build" || -z "$emulator" ]]; then
+            echo "Both acceptance workflows have not passed."
+            exit 0
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+      - name: Verify artifact and publish
+        if: steps.gate.outputs.build != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha='${{ steps.gate.outputs.sha }}'
+          gh run download '${{ steps.gate.outputs.build }}' -n coneale-verified-release -D release
+          cd release
+          sha256sum -c SHA256SUMS
+          unzip -tq Coneale-Tasks-v0.1.0.apk
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$sha"
+          tag=v0.1.0
+          if gh release view "$tag" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$sha"
+          else
+            gh release create "$tag" --target "$sha" --latest --title 'Coneale Tasks Android 0.1.0' --notes 'Native Material 3 with system light/dark theme, shared tasks, labels, recurring reminders, synchronization and source muting. Package com.coneale.tasks. Requires compatible server. Verify SHA256SUMS; a different signing certificate requires clean installation and pairing.' Coneale-Tasks-v0.1.0.apk SHA256SUMS
+          fi
+          gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx Coneale-Tasks-v0.1.0.apk
+          gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx SHA256SUMS
+          # User requested removal of prior Android preview releases. Retain source tags and history.
+          for old in $(gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -E '^v0\.1\.0-preview\.[0-9]+$' || true); do
+            gh release delete "$old" --yes
+          done
+          gh release list --limit 20

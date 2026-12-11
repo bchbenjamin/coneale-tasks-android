@@ -22,3 +22,5 @@ See [documentation](https://tasks.coneale.bchbenjamin.in/docs/#android). AI assi
 JDK 25, Android SDK and Gradle wrapper. Run ./gradlew :app:assembleRelease; instrumentation checks run with :app:connectedDebugAndroidTest. Release signing must use the owner's persistent release keystore for reliable upgrades; existing preview-signing fallback is not a production signing strategy.
 
 Derived from [VerveDo](https://github.com/Super12138/VerveDo), by Super12138 and contributors. GPL-3.0-only; see LICENSE and repository history. The Coneale workspace is the sole launcher.
+
+Release publication is gated on successful Android CI and emulator checks at the same revision. The release workflow verifies the APK checksum and promotes the artifact, then removes older preview release entries while preserving Git tags.
