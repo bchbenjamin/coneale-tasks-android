@@ -60,7 +60,10 @@ class WorkspaceActivity : ComponentActivity() {
         var server by remember { mutableStateOf("") }
         var token by remember { mutableStateOf("") }
         var pairing by remember { mutableStateOf("") }
-        var manualPairing by remember { mutableStateOf(false) }
+        var manualPairing by remember { mutableStateOf(true) }
+        var updateRequired by remember { mutableStateOf(false) }
+        var updateRecommended by remember { mutableStateOf(false) }
+        var updateDismissed by remember { mutableStateOf(false) }
         var settingsOpen by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf("") }
         var busy by remember { mutableStateOf(false) }
@@ -97,6 +100,10 @@ class WorkspaceActivity : ComponentActivity() {
         val labelsAvailable = (lists.filter { it.optString("id") != "general" }.map { it.optString("name") } +
             tasks.flatMap { labelsFor(details.optJSONObject(it.taskId()) ?: JSONObject()) }).distinct().sorted()
         suspend fun refresh(c: WorkspaceClient) {
+            val policy = c.compatibility()
+            updateRequired = policy?.optBoolean("updateRequired") == true
+            updateRecommended = policy?.optBoolean("updateRecommended") == true
+            if (updateRequired) throw WorkspaceHttpError(426)
             val nextTasks = c.tasks(); val nextLists = c.lists(); val nextDetails = c.details()
             tasks = nextTasks; lists = nextLists; details = nextDetails; lastTaskSync = Instant.now(); syncWarning = ""
             reminders = c.reminders()
@@ -107,7 +114,7 @@ class WorkspaceActivity : ComponentActivity() {
             scope.launch {
                 busy = true; error = ""
                 while (polling) delay(50)
-                try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = safeWorkspaceError(e) }
+                try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { if (e is WorkspaceHttpError && e.status == 426) updateRequired = true; error = safeWorkspaceError(e) }
                 finally { busy = false }
             }
         }
@@ -123,7 +130,7 @@ class WorkspaceActivity : ComponentActivity() {
                     polling = true
                     try { refresh(c); WorkspaceReminders.check(this@WorkspaceActivity, conn) }
                     catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { syncWarning = "Task sync unavailable. Showing last loaded data." }
+                    catch (e: Exception) { if (e is WorkspaceHttpError && e.status == 426) updateRequired = true else syncWarning = "Task sync unavailable. Showing last loaded data." }
                     finally { polling = false }
                 }
                 delay(15000)
@@ -139,7 +146,19 @@ class WorkspaceActivity : ComponentActivity() {
                 windowInsets = WindowInsets(0,0,0,0),
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
-            if (error.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+            if (updateRequired || (updateRecommended && !updateDismissed)) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (updateRequired) "App update required" else "App update available", style = MaterialTheme.typography.titleMedium)
+                        Text(if (updateRequired) "This workspace requires a newer Android version. Install the latest compatible APK to continue. Your tasks remain on the server." else "A newer Android build is recommended for this workspace.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/bchbenjamin/coneale-tasks-android/releases"))) }) { Text("View releases") }
+                            if (!updateRequired) TextButton(onClick = { updateDismissed = true }) { Text("Later") }
+                        }
+                    }
+                }
+            }
+            if (error.isNotEmpty() && !updateRequired) Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                 Text(error, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -160,14 +179,14 @@ class WorkspaceActivity : ComponentActivity() {
                             Text("Pair once. Your AI settings and tasks stay on your server.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             PairingStep("1", "Open your web workspace")
                             PairingStep("2", "Settings → Connected AI assistants → Android devices")
-                            PairingStep("3", "Copy and paste your pairing configuration")
+                            PairingStep("3", "Copy the workspace URL and create a device key. Enter both below.")
                             if (!manualPairing) {
                                 OutlinedTextField(pairing, { pairing = it.take(4096) }, label = { Text("Pairing configuration") }, supportingText = { Text("Paste the full configuration or a device key.") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                             } else {
                                 OutlinedTextField(server, { server = it }, label = { Text("HTTPS server URL") }, placeholder = { Text("https://your-workspace.example") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(token, { token = it }, label = { Text("Device key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(token, { token = it }, label = { Text("Device key") }, supportingText = { Text("Create a device key in the web workspace.") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                             }
-                            Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy, onClick = { run {
+                            Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !busy && !updateRequired, onClick = { run {
                                 if (!manualPairing && Connection.isDeviceKey(pairing)) {
                                     token = pairing.trim(); pairing = ""; manualPairing = true
                                     error = "Device key detected. Enter your workspace URL to continue."
@@ -177,13 +196,13 @@ class WorkspaceActivity : ComponentActivity() {
                                 refresh(WorkspaceClient(conn)); DeviceConnection.save(this@WorkspaceActivity, conn)
                                 token = ""; pairing = ""; connection = conn
                             } }) { Text(if (busy) "Connecting…" else "Connect") }
-                            TextButton(modifier = Modifier.fillMaxWidth(), onClick = { if (!manualPairing && Connection.isDeviceKey(pairing)) { token = pairing.trim(); pairing = "" }; manualPairing = !manualPairing; error = "" }) { Text(if (manualPairing) "Use pairing configuration" else "Enter server and device key manually", style = MaterialTheme.typography.labelMedium) }
+                            TextButton(modifier = Modifier.fillMaxWidth(), onClick = { if (!manualPairing && Connection.isDeviceKey(pairing)) { token = pairing.trim(); pairing = "" }; manualPairing = !manualPairing; error = "" }) { Text(if (manualPairing) "Paste combined pairing configuration instead" else "Enter workspace URL and device key", style = MaterialTheme.typography.labelMedium) }
                         }
                     }
                     Text("Private by design · Self-hosted workspace", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://tasks.coneale.bchbenjamin.in/docs/#android"))) }) { Text("Pairing help") }
                 }
-            } else if (client != null) {
+            } else if (client != null && !updateRequired) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(when(status) { "VERIFY" -> "AI review"; "COMPLETED" -> "Completed"; else -> if (viewFilter == "All") "Inbox" else viewFilter }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     ExtendedFloatingActionButton(onClick = { if (!busy) { editing = null; editOpen = true } }, icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) }, text = { Text("Task") }, elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp))
@@ -226,7 +245,7 @@ class WorkspaceActivity : ComponentActivity() {
                         TextButton(enabled = !busy, onClick = {
                             DeviceConnection.clear(this@WorkspaceActivity); WorkspaceReminders.cancel(this@WorkspaceActivity)
                             tasks = emptyList(); lists = emptyList(); details = JSONObject(); reminders = emptyList(); lastTaskSync = null; syncWarning = ""; syncMessage = ""
-                            connection = null; error = ""; listId = ""; status = "PENDING"; settingsOpen = false
+                            connection = null; error = ""; updateRequired = false; updateRecommended = false; updateDismissed = false; listId = ""; status = "PENDING"; settingsOpen = false
                         }) { Text("Disconnect device") }
                     } }, confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } })
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -29,12 +29,15 @@ class WorkspaceInstrumentedTest {
         org.junit.Assert.assertEquals("Coneale Tasks", pm.getApplicationLabel(activity.applicationInfo).toString())
         compose.onNodeWithText("Coneale Tasks").assertIsDisplayed()
         compose.onNodeWithText("Connect workspace").assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasText("HTTPS server URL")).assertIsDisplayed()
+        compose.onNode(hasSetTextAction() and hasText("Device key")).assertIsDisplayed()
         org.junit.Assert.assertTrue(compose.onAllNodes(hasText("VerveDo")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
     fun pairingConfigurationRejectsInvalidDeviceKey() {
         compose.onNodeWithText("Coneale Tasks").assertIsDisplayed()
+        compose.onNodeWithText("Paste combined pairing configuration instead").performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and hasText("Pairing configuration"))
             .performTextInput("""{"version":1,"server":"https://example.invalid","token":"invalid-device-key"}""")
         compose.onNodeWithText("Connect", substring = false).performScrollTo().performClick()
@@ -47,6 +50,7 @@ class WorkspaceInstrumentedTest {
     @Test
     fun rawKeyOpensManualPairingWithoutLeakingCredential() {
         val key = "ct_" + "A".repeat(43)
+        compose.onNodeWithText("Paste combined pairing configuration instead").performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and hasText("Pairing configuration")).performTextInput(key)
         compose.onNodeWithText("Connect", substring = false).performScrollTo().performClick()
         compose.onNodeWithText("Device key detected. Enter your workspace URL to continue.").assertIsDisplayed()
@@ -56,6 +60,7 @@ class WorkspaceInstrumentedTest {
 
     @Test
     fun malformedPairingDoesNotExposeInput() {
+        compose.onNodeWithText("Paste combined pairing configuration instead").performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and hasText("Pairing configuration")).performTextInput("sensitive-invalid-configuration")
         compose.onNodeWithText("Connect", substring = false).performScrollTo().performClick()
         compose.onNodeWithText("Paste the full pairing configuration, or enter a server URL and device key.").assertIsDisplayed()
@@ -64,7 +69,6 @@ class WorkspaceInstrumentedTest {
     @Test
     fun connectionFormRejectsInvalidDeviceKey() {
         compose.onNodeWithText("Coneale Tasks").assertIsDisplayed()
-        compose.onNodeWithText("Enter server and device key manually").performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and hasText("HTTPS server URL"))
             .performTextInput("https://example.invalid")
         compose.onNode(hasSetTextAction() and hasText("Device key"))

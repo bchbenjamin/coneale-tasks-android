@@ -24,3 +24,5 @@ JDK 25, Android SDK and Gradle wrapper. Run ./gradlew :app:assembleRelease; inst
 Derived from [VerveDo](https://github.com/Super12138/VerveDo), by Super12138 and contributors. GPL-3.0-only; see LICENSE and repository history. The Coneale workspace is the sole launcher.
 
 Release publication is gated on successful Android CI and emulator checks at the same revision. The release workflow verifies the APK checksum and promotes the artifact, then removes older preview release entries while preserving Git tags.
+
+The workspace URL and device key are visible by default. The combined pairing configuration is optional. Android sends its numeric build code and checks the server compatibility policy. An incompatible server can require an update and a recommended version can display a dismissible notice. Servers without the compatibility endpoint remain supported. The update link opens the GitHub release page; APK installation remains user-controlled.

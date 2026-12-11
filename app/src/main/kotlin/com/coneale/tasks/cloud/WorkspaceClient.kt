@@ -1,6 +1,7 @@
 package com.coneale.tasks.cloud
 
 import android.content.Context
+import com.coneale.tasks.BuildConfig
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -23,6 +24,7 @@ internal fun safeWorkspaceError(e: Exception): String = when (e) {
     is WorkspaceHttpError -> when(e.status) {
         401, 403 -> "Device key not authorized. Create a new key in workspace settings."
         404 -> "Workspace endpoint not found. Check the server URL and version."
+        426 -> "Your workspace requires a newer Coneale Tasks app."
         else -> "Workspace request failed (${e.status})."
     }
     is java.net.UnknownHostException -> "Workspace server not found. Check the server URL."
@@ -93,6 +95,7 @@ internal class WorkspaceClient(private val connection: Connection) {
             c.instanceFollowRedirects = false; c.connectTimeout = 10000; c.readTimeout = if (path == "/api/beeper/sync") 120000 else 20000
             c.requestMethod = method; c.setRequestProperty("Authorization", "Bearer " + connection.token)
             c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("X-Coneale-Android-Version", BuildConfig.VERSION_CODE.toString())
             if (body != null) {
                 c.doOutput = true; c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -110,6 +113,12 @@ internal class WorkspaceClient(private val connection: Connection) {
                 out.toString("UTF-8")
             }
         } finally { c.disconnect() }
+    }
+    suspend fun compatibility(): JSONObject? = try {
+        JSONObject(request("/api/android/compatibility"))
+    } catch (e: WorkspaceHttpError) {
+        // Servers predating the compatibility contract may deny this route.
+        if (e.status == 404 || e.status == 403) null else throw e
     }
     suspend fun lists() = JSONArray(request("/api/organization/lists")).objects()
     suspend fun details() = JSONObject(request("/api/organization/details"))
