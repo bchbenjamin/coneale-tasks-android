@@ -18,7 +18,7 @@ room3 {
 val verCode = "git rev-list --count HEAD".exec().toInt() */
 
 android {
-    namespace = "cn.super12138.todo"
+    namespace = "com.coneale.tasks"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -38,11 +38,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "cn.super12138.todo"
+        applicationId = "com.coneale.tasks"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1355
-        versionName = "0.1.0-preview.5"
+        versionCode = 1356
+        versionName = "0.1.0-preview.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -1,0 +1,117 @@
+package com.coneale.tasks.ui.pages.settings
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import com.coneale.tasks.R
+import com.coneale.tasks.constants.Constants
+import com.coneale.tasks.ui.components.TopAppBarScaffold
+import com.coneale.tasks.ui.icons.GitHubIcon
+import com.coneale.tasks.ui.pages.settings.components.SettingsContainer
+import com.coneale.tasks.ui.pages.settings.components.SettingsItem
+import com.coneale.tasks.utils.appVersion
+import com.coneale.tasks.utils.showToast
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+
+@Composable
+fun SettingsAbout(
+    //toSpecialPage: () -> Unit,
+    toLicencePage: () -> Unit,
+    toDevPage: () -> Unit,
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    TopAppBarScaffold(
+        title = stringResource(R.string.pref_about),
+        onBack = onNavigateUp,
+        modifier = modifier,
+    ) {
+        val context = LocalContext.current
+        val uriHandler = LocalUriHandler.current
+        var clickCount by remember { mutableIntStateOf(0) }
+        var lastClickTime by remember { mutableLongStateOf(0L) }
+
+        LaunchedEffect(clickCount) {
+            if (clickCount > 0) {
+                lastClickTime = System.currentTimeMillis()
+                val currentClickTime = lastClickTime
+                delay(300.milliseconds)
+
+                if (currentClickTime == lastClickTime) {
+                    clickCount = 0
+                }
+            }
+        }
+
+        SettingsContainer(Modifier.fillMaxSize()) {
+            item(key = 1) {
+                SettingsItem(
+                    leadingIconRes = R.drawable.ic_numbers,
+                    title = stringResource(R.string.pref_app_version),
+                    description = context.appVersion(),
+                    onClick = {
+                        clickCount++
+                        if (clickCount == 5) {
+                            if ((System.currentTimeMillis() % 2) == 0.toLong()) {
+                                context.showToast("\uD83C\uDF42")
+                            } else {
+                                context.showToast("\uD83C\uDF41")
+                            }
+                            clickCount = 0
+                        }
+                    }
+                )
+            }
+            item(key = 2) {
+                SettingsItem(
+                    leadingIconRes = R.drawable.ic_person_4,
+                    title = stringResource(R.string.pref_developer),
+                    description = stringResource(R.string.developer_name),
+                    onClick = { uriHandler.openUri(Constants.DEVELOPER_GITHUB) },
+                )
+            }
+            item(key = 3) {
+                SettingsItem(
+                    leadingIcon = GitHubIcon,
+                    title = stringResource(R.string.pref_view_on_github),
+                    description = stringResource(R.string.pref_view_on_github_desc),
+                    onClick = { uriHandler.openUri(Constants.GITHUB_REPO) }
+                )
+            }
+            item(key = 4) {
+                SettingsItem(
+                    leadingIconRes = R.drawable.ic_translate,
+                    title = stringResource(R.string.pref_assist_in_translation),
+                    description = stringResource(R.string.pref_assist_in_translation_desc),
+                    onClick = { uriHandler.openUri(Constants.CROWDIN_PROJECT) }
+                )
+            }
+            item(key = 5) {
+                SettingsItem(
+                    leadingIconRes = R.drawable.ic_balance,
+                    title = stringResource(R.string.pref_licence),
+                    description = stringResource(R.string.pref_licence_desc),
+                    onClick = toLicencePage
+                )
+            }
+            item(key = 6) {
+                SettingsItem(
+                    leadingIconRes = R.drawable.ic_code_blocks,
+                    title = stringResource(R.string.pref_developer_options),
+                    description = stringResource(R.string.pref_developer_options_desc),
+                    onClick = toDevPage
+                )
+            }
+        }
+    }
+}

@@ -95,8 +95,13 @@ jobs:
           set -euo pipefail
           apk=$(find app/build/outputs/apk/release -name '*.apk' -type f | head -1)
           test -s "$apk"
-          cp "$apk" Coneale-Tasks-v0.1.0-preview.5.apk
-          sha256sum Coneale-Tasks-v0.1.0-preview.5.apk > SHA256SUMS
-          tag=v0.1.0-preview.5
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          test -x "$aapt"
+          badging=$("$aapt" dump badging "$apk")
+          printf '%s\n' "$badging" | grep -F "package: name='com.coneale.tasks'"
+          printf '%s\n' "$badging" | grep -F "launchable-activity: name='com.coneale.tasks.cloud.WorkspaceActivity'"
+          cp "$apk" Coneale-Tasks-v0.1.0-preview.6.apk
+          sha256sum Coneale-Tasks-v0.1.0-preview.6.apk > SHA256SUMS
+          tag=v0.1.0-preview.6
           if gh release view "$tag" >/dev/null 2>&1; then echo "Preview already published; preserving immutable assets."; exit 0; fi
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Coneale Tasks Android preview 5" --notes "Shared task-state refresh, unified dark palette, native launcher, pairing, reminders and manual message sync. Requires compatible server. Preview signing; device notification permissions and exact-alarm access may be required." Coneale-Tasks-v0.1.0-preview.5.apk SHA256SUMS
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Coneale Tasks Android preview 6" --notes "New Android application ID com.coneale.tasks. This is a separate installation; pair again with your existing workspace. Server data is retained. Shared task-state refresh, unified dark palette, reminders and manual message sync. Requires compatible server. Preview signing; device notification permissions and exact-alarm access may be required." Coneale-Tasks-v0.1.0-preview.6.apk SHA256SUMS

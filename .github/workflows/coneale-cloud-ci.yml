@@ -77,8 +77,8 @@ jobs:
           badging=$("$aapt" dump badging "$apk")
           pkg=$(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
           activity=$(printf '%s\n' "$badging" | sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p")
-          test -n "$pkg"
-          test "$activity" = cn.super12138.todo.cloud.WorkspaceActivity
+          test "$pkg" = com.coneale.tasks
+          test "$activity" = com.coneale.tasks.cloud.WorkspaceActivity
           adb install -r "$apk"
           adb shell am start -W -n "$pkg/$activity"
           sleep 3

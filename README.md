@@ -23,4 +23,4 @@ The Android client uses the existing workspace and its AI configuration. It does
 
 ## License and upstream attribution
 
-This project is derived from [VerveDo](https://github.com/Super12138/VerveDo), by Super12138 and contributors, and retains its GPL-3.0-only license. See [LICENSE](LICENSE) and repository history. The Android package identifier is retained for installation compatibility where signing certificates match; the Coneale workspace is the only launcher activity.
+This project is derived from [VerveDo](https://github.com/Super12138/VerveDo), by Super12138 and contributors, and retains its GPL-3.0-only license. See [LICENSE](LICENSE) and repository history. The Android application ID and namespace are com.coneale.tasks. Preview 6 and later install separately from earlier previews; pair the new app with the same workspace. Existing server-side tasks, labels, reminders and AI configuration are retained. The Coneale workspace is the only launcher activity.
